@@ -592,6 +592,42 @@ func UpgradeControlPlaneAndWaitForUpgrade(ctx context.Context, input UpgradeCont
 	}, input.WaitForMachinesToBeUpgraded...)
 }
 
+// ScaleControlPlaneAndWaitInput is the input type for ScaleControlPlaneAndWait.
+type ScaleControlPlaneAndWaitInput struct {
+	ClusterProxy        framework.ClusterProxy
+	Cluster             *clusterv1.Cluster
+	ControlPlane        *controlplanev1.KThreesControlPlane
+	Replicas            int32
+	WaitForControlPlane []interface{}
+}
+
+// ScaleControlPlaneAndWait scales a KThreesControlPlane by patching its replicas, like the cluster-api test framework
+// does for a KubeadmControlPlane, and waits until the control plane and its machines are ready.
+func ScaleControlPlaneAndWait(ctx context.Context, input ScaleControlPlaneAndWaitInput) {
+	Expect(ctx).NotTo(BeNil(), "ctx is required for ScaleControlPlaneAndWait")
+	Expect(input.ClusterProxy).ToNot(BeNil(), "Invalid argument. input.ClusterProxy can't be nil when calling ScaleControlPlaneAndWait")
+	Expect(input.Cluster).ToNot(BeNil(), "Invalid argument. input.Cluster can't be nil when calling ScaleControlPlaneAndWait")
+	Expect(input.ControlPlane).ToNot(BeNil(), "Invalid argument. input.ControlPlane can't be nil when calling ScaleControlPlaneAndWait")
+
+	mgmtClient := input.ClusterProxy.GetClient()
+
+	Byf("Scaling the control plane %s from %d to %d replicas", klog.KObj(input.ControlPlane), ptr.Deref(input.ControlPlane.Spec.Replicas, 1), input.Replicas)
+	patchHelper, err := patch.NewHelper(input.ControlPlane, mgmtClient)
+	Expect(err).ToNot(HaveOccurred())
+
+	input.ControlPlane.Spec.Replicas = ptr.To(input.Replicas)
+
+	Eventually(func() error {
+		return patchHelper.Patch(ctx, input.ControlPlane)
+	}, retryableOperationTimeout, retryableOperationInterval).Should(Succeed(), "Failed to scale the control plane %s", klog.KObj(input.ControlPlane))
+
+	WaitForControlPlaneAndMachinesReady(ctx, WaitForControlPlaneAndMachinesReadyInput{
+		GetLister:    mgmtClient,
+		Cluster:      input.Cluster,
+		ControlPlane: input.ControlPlane,
+	}, input.WaitForControlPlane...)
+}
+
 // byClusterOptions returns a set of ListOptions that allows to identify all the objects belonging to a Cluster.
 func byClusterOptions(name, namespace string) []client.ListOption {
 	return []client.ListOption{
