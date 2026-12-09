@@ -52,6 +52,18 @@ func TestControlPlaneInit(t *testing.T) {
 	t.Log(string(out))
 }
 
+func TestControlPlaneWaitsForService(t *testing.T) {
+	g := NewWithT(t)
+
+	for _, newUserData := range []func(*ControlPlaneInput) ([]byte, error){NewInitControlPlane, NewJoinControlPlane} {
+		for _, airGapped := range []bool{false, true} {
+			out, err := newUserData(&ControlPlaneInput{BaseUserData: BaseUserData{AirGapped: airGapped}})
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(string(out)).To(ContainSubstring("|| timeout 180 sh -c 'until systemctl is-active --quiet k3s; do sleep 1; done' && " + sentinelFileCommand))
+		}
+	}
+}
+
 func TestControlPlaneInitAirGapped(t *testing.T) {
 	g := NewWithT(t)
 
