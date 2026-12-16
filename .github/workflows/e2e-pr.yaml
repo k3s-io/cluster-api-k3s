@@ -1,0 +1,69 @@
+name: E2E tests (PR Blocker)
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      ginkgo_focus:
+        description: "Ginkgo focus filter"
+        required: false
+        default: '\\[PR-Blocking\\]'
+
+permissions: {}
+
+jobs:
+  e2e-tests:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    steps:
+      - name: 'Clear out GitHub Runner'
+        run: |
+          echo "Space Before:"
+          df -h / --total | grep total | awk '{print $4}'
+
+          PATHS_TO_REMOVE=(
+            "/usr/lib/jvm"
+            "/usr/share/dotnet"
+            "/usr/share/swift"
+            "/usr/local/.ghcup"
+            "/usr/local/julia*"
+            "/usr/local/lib/android"
+            "/usr/local/share/chromium"
+            "/opt/microsoft"
+            "/opt/google"
+            "/opt/az"
+            "/usr/local/share/powershell"
+            "/opt/hostedtoolcache"
+          )
+          for path in "${PATHS_TO_REMOVE[@]}"; do
+            sudo rm -rf "$path"
+          done
+          docker system prune -af
+          docker builder prune -af
+          docker image prune -af
+          docker volume prune -af
+
+          echo "Space After:"
+          df -h / --total | grep total | awk '{print $4}'
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6.0.2 https://github.com/actions/checkout/tags
+      - name: Install Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v6.4.0 https://github.com/actions/setup-go/tags
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build e2e image
+        run: make docker-build-e2e
+      - name: Install kind
+        run: go install sigs.k8s.io/kind@c5f516c8b2c4927232074381c980467e393cf965 # v0.26.0 https://github.com/kubernetes-sigs/kind/tags
+      - name: Run E2E tests
+        run: make GINKGO_FOCUS="${{ github.event.inputs.ginkgo_focus || '\\[PR-Blocking\\]' }}" test-e2e
+      - name: Archive artifacts
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.0 https://github.com/actions/upload-artifact/tags
+        with:
+          name: e2e-artifacts
+          path: _artifacts
+          if-no-files-found: ignore
