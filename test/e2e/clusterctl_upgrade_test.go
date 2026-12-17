@@ -32,6 +32,9 @@ import (
 	"sigs.k8s.io/cluster-api/test/framework"
 	"sigs.k8s.io/cluster-api/util/patch"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	bootstrapv1 "github.com/k3s-io/cluster-api-k3s/bootstrap/api/v1beta2"
+	controlplanev1 "github.com/k3s-io/cluster-api-k3s/controlplane/api/v1beta2"
 )
 
 const (
@@ -108,6 +111,10 @@ var _ = Describe("When testing clusterctl upgrades using ClusterClass (v0.5.1=>c
 			// The upgrade starts from the latest release of the previous minor
 			// (SSA is supported starting with v0.2.0).
 			PostUpgrade: func(managementClusterProxy framework.ClusterProxy, clusterNamespace, clusterName string) {
+				// The management cluster proxy is created with a scheme that only has the CAPI types.
+				Expect(bootstrapv1.AddToScheme(managementClusterProxy.GetScheme())).To(Succeed())
+				Expect(controlplanev1.AddToScheme(managementClusterProxy.GetScheme())).To(Succeed())
+
 				clusterList := &clusterv1beta1.ClusterList{}
 				mgmtClient := managementClusterProxy.GetClient()
 
@@ -131,6 +138,15 @@ var _ = Describe("When testing clusterctl upgrades using ClusterClass (v0.5.1=>c
 						})))
 					}
 				}, e2eConfig.GetIntervals(specName, "wait-control-plane")...).Should(Succeed())
+
+				// The KThreesControlPlane and KThreesConfigs were created by the previous release, which doesn't set
+				// status.v1beta2: check that the upgraded controllers populate it on the existing objects.
+				controlPlane := &controlplanev1.KThreesControlPlane{}
+				Expect(mgmtClient.Get(ctx, client.ObjectKey{Namespace: clusterNamespace, Name: cluster.Spec.ControlPlaneRef.Name}, controlPlane)).To(Succeed())
+				WaitForV1Beta2Status(ctx, WaitForV1Beta2StatusInput{
+					Client:       mgmtClient,
+					ControlPlane: controlPlane,
+				}, e2eConfig.GetIntervals(specName, "wait-control-plane")...)
 
 				Byf("Modifying the control plane label and annotations of Cluster %s", cluster.Name)
 				topologyControlPlane := cluster.Spec.Topology.ControlPlane

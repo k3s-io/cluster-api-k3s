@@ -128,16 +128,12 @@ func setAvailableV1Beta2Condition(kcp *controlplanev1.KThreesControlPlane, ready
 	}
 
 	if readyNodes == nil {
-		// Keep the current condition if it was not possible to read the status of the workload cluster,
-		// in order to avoid flickering in case of temporary connection issues.
-		if !v1beta2conditions.Has(kcp, controlplanev1.KThreesControlPlaneAvailableV1Beta2Condition) {
-			v1beta2conditions.Set(kcp, metav1.Condition{
-				Type:    controlplanev1.KThreesControlPlaneAvailableV1Beta2Condition,
-				Status:  metav1.ConditionUnknown,
-				Reason:  clusterv1.AvailableUnknownReason,
-				Message: "Failed to read the status of the workload cluster",
-			})
-		}
+		v1beta2conditions.Set(kcp, metav1.Condition{
+			Type:    controlplanev1.KThreesControlPlaneAvailableV1Beta2Condition,
+			Status:  metav1.ConditionUnknown,
+			Reason:  controlplanev1.KThreesControlPlaneAvailableInspectionFailedV1Beta2Reason,
+			Message: "Failed to read the status of the workload cluster",
+		})
 		return
 	}
 

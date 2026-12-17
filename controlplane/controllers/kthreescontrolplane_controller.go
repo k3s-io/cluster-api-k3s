@@ -19,6 +19,7 @@ package controllers
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -249,11 +250,13 @@ func (r *KThreesControlPlaneReconciler) reconcileDelete(ctx context.Context, clu
 		logger.Info("Waiting for worker nodes to be deleted first")
 		v1beta1conditions.MarkFalse(kcp, controlplanev1.ResizedCondition, clusterv1beta1.DeletingReason, clusterv1beta1.ConditionSeverityInfo, "Waiting for worker nodes to be deleted first")
 		workerMachines := allMachines.Difference(ownedMachines)
+		workerMachineNames := workerMachines.Names()
+		sort.Strings(workerMachineNames)
 		v1beta2conditions.Set(kcp, metav1.Condition{
 			Type:    controlplanev1.KThreesControlPlaneDeletingV1Beta2Condition,
 			Status:  metav1.ConditionTrue,
 			Reason:  controlplanev1.KThreesControlPlaneDeletingWaitingForWorkersDeletionV1Beta2Reason,
-			Message: fmt.Sprintf("KThreesControlPlane deletion blocked because worker Machines %s exist", strings.Join(workerMachines.Names(), ", ")),
+			Message: fmt.Sprintf("KThreesControlPlane deletion blocked because worker Machines %s exist", strings.Join(workerMachineNames, ", ")),
 		})
 		return ctrl.Result{RequeueAfter: deleteRequeueAfter}, nil
 	}
@@ -911,6 +914,10 @@ func (r *KThreesControlPlaneReconciler) reconcileControlPlaneConditions(ctx cont
 
 	workloadCluster, err := r.managementCluster.GetWorkloadCluster(ctx, util.ObjectKey(controlPlane.Cluster))
 	if err != nil {
+		// Patch the Machines anyway, so the UpToDate condition set earlier in this reconcile is not lost.
+		if patchErr := controlPlane.PatchMachines(ctx); patchErr != nil {
+			return kerrors.NewAggregate([]error{fmt.Errorf("cannot get remote client to workload cluster: %w", err), patchErr})
+		}
 		return fmt.Errorf("cannot get remote client to workload cluster: %w", err)
 	}
 

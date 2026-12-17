@@ -251,6 +251,9 @@ func (r *KThreesConfigReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 }
 
 func (r *KThreesConfigReconciler) joinControlplane(ctx context.Context, scope *Scope) error {
+	// Joining nodes use the cluster token, the join does not need certificates from the management cluster.
+	markV1Beta2CertificatesAvailable(scope.Config)
+
 	machine := &clusterv1beta1.Machine{}
 	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(scope.ConfigOwner.Object, machine); err != nil {
 		return fmt.Errorf("cannot convert %s to Machine: %w", scope.ConfigOwner.GetKind(), err)
@@ -342,6 +345,9 @@ func (r *KThreesConfigReconciler) joinControlplane(ctx context.Context, scope *S
 }
 
 func (r *KThreesConfigReconciler) joinWorker(ctx context.Context, scope *Scope) error {
+	// Joining nodes use the cluster token, the join does not need certificates from the management cluster.
+	markV1Beta2CertificatesAvailable(scope.Config)
+
 	machine := &clusterv1beta1.Machine{}
 	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(scope.ConfigOwner.Object, machine); err != nil {
 		return fmt.Errorf("cannot convert %s to Machine: %w", scope.ConfigOwner.GetKind(), err)
@@ -492,14 +498,15 @@ func (r *KThreesConfigReconciler) handleClusterNotInitialized(ctx context.Contex
 	if v1beta1conditions.GetReason(scope.Config, bootstrapv1.DataSecretAvailableCondition) != bootstrapv1.DataSecretGenerationFailedReason {
 		v1beta1conditions.MarkFalse(scope.Config, bootstrapv1.DataSecretAvailableCondition, clusterv1beta1.WaitingForControlPlaneAvailableReason, clusterv1beta1.ConditionSeverityInfo, "")
 	}
-	if !v1beta2conditions.Has(scope.Config, bootstrapv1.KThreesConfigDataSecretAvailableV1Beta2Condition) {
-		v1beta2conditions.Set(scope.Config, metav1.Condition{
-			Type:    bootstrapv1.KThreesConfigDataSecretAvailableV1Beta2Condition,
-			Status:  metav1.ConditionFalse,
-			Reason:  bootstrapv1.KThreesConfigDataSecretNotAvailableV1Beta2Reason,
-			Message: "Waiting for Cluster control plane to be initialized",
-		})
-	}
+	// Always update the v1beta2 condition, so the message doesn't stay on an earlier wait (e.g. for the infrastructure).
+	// Setting it again doesn't change its LastTransitionTime while the status stays False, and a generation failure
+	// later in this reconcile sets its own message.
+	v1beta2conditions.Set(scope.Config, metav1.Condition{
+		Type:    bootstrapv1.KThreesConfigDataSecretAvailableV1Beta2Condition,
+		Status:  metav1.ConditionFalse,
+		Reason:  bootstrapv1.KThreesConfigDataSecretNotAvailableV1Beta2Reason,
+		Message: "Waiting for Cluster control plane to be initialized",
+	})
 
 	// if it's NOT a control plane machine, requeue
 	if !scope.ConfigOwner.IsControlPlaneMachine() {
@@ -706,6 +713,11 @@ func markV1Beta2DataSecretAndCertificatesAvailable(config *bootstrapv1.KThreesCo
 		Status: metav1.ConditionTrue,
 		Reason: bootstrapv1.KThreesConfigDataSecretAvailableV1Beta2Reason,
 	})
+	markV1Beta2CertificatesAvailable(config)
+}
+
+// markV1Beta2CertificatesAvailable sets the v1beta2 CertificatesAvailable condition to true.
+func markV1Beta2CertificatesAvailable(config *bootstrapv1.KThreesConfig) {
 	v1beta2conditions.Set(config, metav1.Condition{
 		Type:   bootstrapv1.KThreesConfigCertificatesAvailableV1Beta2Condition,
 		Status: metav1.ConditionTrue,
