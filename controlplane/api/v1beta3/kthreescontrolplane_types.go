@@ -329,14 +329,14 @@ type KThreesControlPlaneV1Beta1DeprecatedStatus struct {
 	// Deprecated: This field is deprecated and is going to be removed when support for v1beta1 will be dropped.
 	//
 	// +optional
-	UpdatedReplicas int32 `json:"updatedReplicas"`
+	UpdatedReplicas int32 `json:"updatedReplicas,omitempty"`
 
 	// readyReplicas is the total number of fully running and ready control plane machines.
 	//
 	// Deprecated: This field is deprecated and is going to be removed when support for v1beta1 will be dropped.
 	//
 	// +optional
-	ReadyReplicas int32 `json:"readyReplicas"`
+	ReadyReplicas int32 `json:"readyReplicas,omitempty"`
 
 	// unavailableReplicas is the total number of unavailable machines targeted by this control plane.
 	// This is the total number of machines that are still required for
@@ -347,7 +347,7 @@ type KThreesControlPlaneV1Beta1DeprecatedStatus struct {
 	// Deprecated: This field is deprecated and is going to be removed when support for v1beta1 will be dropped.
 	//
 	// +optional
-	UnavailableReplicas int32 `json:"unavailableReplicas"`
+	UnavailableReplicas int32 `json:"unavailableReplicas,omitempty"`
 }
 
 // LastRemediationStatus  stores info about last remediation performed.

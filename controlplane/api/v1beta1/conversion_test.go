@@ -27,7 +27,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	runtimeserializer "k8s.io/apimachinery/pkg/runtime/serializer"
-	"k8s.io/utils/ptr"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	utilconversion "sigs.k8s.io/cluster-api/util/conversion"
 	"sigs.k8s.io/controller-runtime/pkg/conversion"
@@ -98,17 +97,19 @@ func hubKThreesControlPlaneMachineTemplate(in *controlplanev1.KThreesControlPlan
 func hubKThreesControlPlaneStatus(in *controlplanev1.KThreesControlPlaneStatus, c randfill.Continue) {
 	c.FillNoCustom(in)
 
-	// Always create struct with at least one mandatory field.
-	if in.Deprecated == nil {
-		in.Deprecated = &controlplanev1.KThreesControlPlaneDeprecatedStatus{}
+	if in.Deprecated != nil && in.Deprecated.V1Beta1 != nil {
+		// An empty failureMessage is not valid in v1beta3.
+		if in.Deprecated.V1Beta1.FailureMessage != nil && *in.Deprecated.V1Beta1.FailureMessage == "" {
+			in.Deprecated.V1Beta1.FailureMessage = nil
+		}
+		// An empty v1beta1 struct can't be distinguished from nil after a round trip.
+		if reflect.DeepEqual(in.Deprecated.V1Beta1, &controlplanev1.KThreesControlPlaneV1Beta1DeprecatedStatus{}) {
+			in.Deprecated.V1Beta1 = nil
+		}
 	}
-	if in.Deprecated.V1Beta1 == nil {
-		in.Deprecated.V1Beta1 = &controlplanev1.KThreesControlPlaneV1Beta1DeprecatedStatus{}
-	}
-
-	// nil becomes &0 after hub => spoke => hub conversion.
-	if in.Replicas == nil {
-		in.Replicas = ptr.To(int32(0))
+	// An empty deprecated struct can't be distinguished from nil after a round trip.
+	if in.Deprecated != nil && in.Deprecated.V1Beta1 == nil {
+		in.Deprecated = nil
 	}
 }
 
@@ -146,6 +147,11 @@ func spokeKThreesControlPlaneStatus(in *KThreesControlPlaneStatus, c randfill.Co
 
 	// Ready is rebuilt from ReadyReplicas when converting from v1beta3.
 	in.Ready = in.ReadyReplicas > 0
+
+	// An empty failureMessage becomes nil after a round trip through v1beta3, where it is not valid.
+	if in.FailureMessage != nil && *in.FailureMessage == "" {
+		in.FailureMessage = nil
+	}
 }
 
 func spokeRemediationStrategy(in *RemediationStrategy, c randfill.Continue) {

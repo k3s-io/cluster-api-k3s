@@ -29,6 +29,10 @@ const (
 
 	// KThreesControlPlaneNotAvailableReason surfaces when the KThreesControlPlane is not available.
 	KThreesControlPlaneNotAvailableReason = clusterv1.NotAvailableReason
+
+	// KThreesControlPlaneAvailableInspectionFailedReason documents a failure when inspecting the status of the
+	// workload cluster.
+	KThreesControlPlaneAvailableInspectionFailedReason = clusterv1.InspectionFailedReason
 )
 
 // KThreesControlPlane's Initialized condition and corresponding reasons.

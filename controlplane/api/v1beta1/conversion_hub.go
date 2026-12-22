@@ -67,24 +67,6 @@ func (in *KThreesControlPlane) ConvertFrom(srcRaw ctrlconversion.Hub) error {
 	return nil
 }
 
-// ConvertTo converts the v1beta1 KThreesControlPlaneList receiver to a v1beta3 KThreesControlPlaneList.
-func (in *KThreesControlPlaneList) ConvertTo(dstRaw ctrlconversion.Hub) error {
-	mid := &controlplanev1beta2.KThreesControlPlaneList{}
-	if err := in.convertToV1beta2(mid); err != nil {
-		return err
-	}
-	return mid.ConvertTo(dstRaw)
-}
-
-// ConvertFrom converts the v1beta1 KThreesControlPlaneList receiver from a v1beta3 KThreesControlPlaneList.
-func (in *KThreesControlPlaneList) ConvertFrom(srcRaw ctrlconversion.Hub) error {
-	mid := &controlplanev1beta2.KThreesControlPlaneList{}
-	if err := mid.ConvertFrom(srcRaw); err != nil {
-		return err
-	}
-	return in.convertFromV1beta2(mid)
-}
-
 // popAnnotation removes the annotation with the given key from obj and returns its value.
 // NOTE: The annotations map is cloned before mutating it, because generated conversions copy
 // ObjectMeta by value and thus objects on both sides of a conversion can share the same map.

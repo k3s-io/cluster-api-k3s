@@ -28,10 +28,10 @@ import (
 	clusterv1beta1 "sigs.k8s.io/cluster-api/api/core/v1beta1"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	bsutil "sigs.k8s.io/cluster-api/bootstrap/util"
-	v1beta2conditions "sigs.k8s.io/cluster-api/util/deprecated/v1beta1/conditions/v1beta2"
+	"sigs.k8s.io/cluster-api/util/conditions"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	bootstrapv1 "github.com/k3s-io/cluster-api-k3s/bootstrap/api/v1beta2"
+	bootstrapv1 "github.com/k3s-io/cluster-api-k3s/bootstrap/api/v1beta3"
 )
 
 func newTestScope(controlPlane bool) *Scope {
@@ -68,7 +68,7 @@ func newTestScope(controlPlane bool) *Scope {
 	}
 }
 
-func TestJoinSetsCertificatesAvailableV1Beta2Condition(t *testing.T) {
+func TestJoinSetsCertificatesAvailableCondition(t *testing.T) {
 	for _, controlPlane := range []bool{false, true} {
 		name := "worker"
 		if controlPlane {
@@ -91,8 +91,8 @@ func TestJoinSetsCertificatesAvailableV1Beta2Condition(t *testing.T) {
 
 			// A join doesn't need certificates, so CertificatesAvailable is True and Ready is not left Unknown
 			// waiting for a condition that the join path never reports.
-			g.Expect(v1beta2conditions.IsTrue(scope.Config, bootstrapv1.KThreesConfigCertificatesAvailableV1Beta2Condition)).To(BeTrue())
-			g.Expect(v1beta2conditions.IsFalse(scope.Config, bootstrapv1.KThreesConfigDataSecretAvailableV1Beta2Condition)).To(BeTrue())
+			g.Expect(conditions.IsTrue(scope.Config, bootstrapv1.KThreesConfigCertificatesAvailableCondition)).To(BeTrue())
+			g.Expect(conditions.IsFalse(scope.Config, bootstrapv1.KThreesConfigDataSecretAvailableCondition)).To(BeTrue())
 		})
 	}
 }
@@ -103,18 +103,18 @@ func TestHandleClusterNotInitializedUpdatesDataSecretAvailableMessage(t *testing
 	r := &KThreesConfigReconciler{}
 	scope := newTestScope(false)
 	// Set by an earlier reconcile while the Cluster infrastructure was not provisioned yet.
-	v1beta2conditions.Set(scope.Config, metav1.Condition{
-		Type:    bootstrapv1.KThreesConfigDataSecretAvailableV1Beta2Condition,
+	conditions.Set(scope.Config, metav1.Condition{
+		Type:    bootstrapv1.KThreesConfigDataSecretAvailableCondition,
 		Status:  metav1.ConditionFalse,
-		Reason:  bootstrapv1.KThreesConfigDataSecretNotAvailableV1Beta2Reason,
+		Reason:  bootstrapv1.KThreesConfigDataSecretNotAvailableReason,
 		Message: "Waiting for Cluster status.initialization.infrastructureProvisioned to be true",
 	})
-	before := v1beta2conditions.Get(scope.Config, bootstrapv1.KThreesConfigDataSecretAvailableV1Beta2Condition).LastTransitionTime
+	before := conditions.Get(scope.Config, bootstrapv1.KThreesConfigDataSecretAvailableCondition).LastTransitionTime
 
 	_, err := r.handleClusterNotInitialized(context.Background(), scope)
 	g.Expect(err).ToNot(HaveOccurred())
 
-	c := v1beta2conditions.Get(scope.Config, bootstrapv1.KThreesConfigDataSecretAvailableV1Beta2Condition)
+	c := conditions.Get(scope.Config, bootstrapv1.KThreesConfigDataSecretAvailableCondition)
 	g.Expect(c).ToNot(BeNil())
 	g.Expect(c.Status).To(Equal(metav1.ConditionFalse))
 	g.Expect(c.Message).To(Equal("Waiting for Cluster control plane to be initialized"))

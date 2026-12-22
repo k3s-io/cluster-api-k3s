@@ -19,6 +19,7 @@ package controllers
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -239,11 +240,13 @@ func (r *KThreesControlPlaneReconciler) reconcileDelete(ctx context.Context, clu
 		logger.Info("Waiting for worker nodes to be deleted first")
 		v1beta1conditions.MarkFalse(kcp, controlplanev1.ResizedV1Beta1Condition, clusterv1.DeletingV1Beta1Reason, clusterv1.ConditionSeverityInfo, "Waiting for worker nodes to be deleted first")
 		workerMachines := allMachines.Difference(ownedMachines)
+		workerMachineNames := workerMachines.Names()
+		sort.Strings(workerMachineNames)
 		conditions.Set(kcp, metav1.Condition{
 			Type:    controlplanev1.KThreesControlPlaneDeletingCondition,
 			Status:  metav1.ConditionTrue,
 			Reason:  controlplanev1.KThreesControlPlaneDeletingWaitingForWorkersDeletionReason,
-			Message: fmt.Sprintf("KThreesControlPlane deletion blocked because worker Machines %s exist", strings.Join(workerMachines.Names(), ", ")),
+			Message: fmt.Sprintf("KThreesControlPlane deletion blocked because worker Machines %s exist", strings.Join(workerMachineNames, ", ")),
 		})
 		return ctrl.Result{RequeueAfter: deleteRequeueAfter}, nil
 	}
@@ -311,12 +314,15 @@ func patchKThreesControlPlane(ctx context.Context, patchHelper *patch.Helper, kc
 			controlplanev1.KThreesControlPlaneAvailableCondition,
 			controlplanev1.KThreesControlPlaneInitializedCondition,
 			controlplanev1.KThreesControlPlaneCertificatesAvailableCondition,
+			controlplanev1.KThreesControlPlaneTokenAvailableCondition,
 			controlplanev1.KThreesControlPlaneEtcdClusterHealthyCondition,
 			controlplanev1.KThreesControlPlaneControlPlaneComponentsHealthyCondition,
 			controlplanev1.KThreesControlPlaneMachinesReadyCondition,
+			controlplanev1.KThreesControlPlaneMachinesUpToDateCondition,
 			controlplanev1.KThreesControlPlaneRollingOutCondition,
 			controlplanev1.KThreesControlPlaneScalingUpCondition,
 			controlplanev1.KThreesControlPlaneScalingDownCondition,
+			controlplanev1.KThreesControlPlaneRemediatingCondition,
 			controlplanev1.KThreesControlPlaneDeletingCondition,
 		}},
 		patch.WithStatusObservedGeneration{},
@@ -437,6 +443,8 @@ func (r *KThreesControlPlaneReconciler) updateStatus(ctx context.Context, kcp *c
 	setScalingUpCondition(kcp, ownedMachines)
 	setScalingDownCondition(kcp, ownedMachines)
 	setMachinesReadyCondition(ctx, kcp, ownedMachines)
+	setMachinesUpToDateCondition(ctx, kcp, ownedMachines)
+	setRemediatingCondition(ctx, kcp, ownedMachines.Filter(collections.IsUnhealthyAndOwnerRemediated), controlPlane.UnhealthyMachines().Filter(collections.Not(collections.IsUnhealthyAndOwnerRemediated)))
 	setDeletingCondition(kcp)
 	if err := setLastRemediation(controlPlane); err != nil {
 		return err
@@ -444,6 +452,8 @@ func (r *KThreesControlPlaneReconciler) updateStatus(ctx context.Context, kcp *c
 
 	// Return early if the deletion timestamp is set, because we don't want to try to connect to the workload cluster
 	// and we don't want to report resize condition (because it is set to deleting into reconcile delete).
+	// The Initialized and Available conditions are still set before returning, like the KubeadmControlPlane does, so
+	// that Available reports the control plane is not available anymore while it is being deleted.
 	if !kcp.DeletionTimestamp.IsZero() {
 		setInitializedCondition(kcp)
 		setAvailableCondition(kcp, nil)
@@ -519,9 +529,20 @@ func (r *KThreesControlPlaneReconciler) reconcile(ctx context.Context, cluster *
 
 	if err := token.Reconcile(ctx, r.Client, client.ObjectKeyFromObject(cluster), kcp); err != nil {
 		v1beta1conditions.MarkFalse(kcp, controlplanev1.TokenAvailableV1Beta1Condition, controlplanev1.TokenGenerationFailedV1Beta1Reason, clusterv1.ConditionSeverityWarning, "failed to reconcile token: %s", err.Error())
+		conditions.Set(kcp, metav1.Condition{
+			Type:    controlplanev1.KThreesControlPlaneTokenAvailableCondition,
+			Status:  metav1.ConditionUnknown,
+			Reason:  controlplanev1.KThreesControlPlaneTokenInternalErrorReason,
+			Message: "Please check controller logs for errors",
+		})
 		return reconcile.Result{}, err
 	}
 	v1beta1conditions.MarkTrue(kcp, controlplanev1.TokenAvailableV1Beta1Condition)
+	conditions.Set(kcp, metav1.Condition{
+		Type:   controlplanev1.KThreesControlPlaneTokenAvailableCondition,
+		Status: metav1.ConditionTrue,
+		Reason: controlplanev1.KThreesControlPlaneTokenAvailableReason,
+	})
 
 	// If ControlPlaneEndpoint is not set, return early
 	if !cluster.Spec.ControlPlaneEndpoint.IsValid() {
@@ -844,6 +865,10 @@ func (r *KThreesControlPlaneReconciler) reconcileControlPlaneConditions(ctx cont
 
 	workloadCluster, err := r.managementCluster.GetWorkloadCluster(ctx, util.ObjectKey(controlPlane.Cluster))
 	if err != nil {
+		// Patch the Machines anyway, so the UpToDate condition set earlier in this reconcile is not lost.
+		if patchErr := controlPlane.PatchMachines(ctx); patchErr != nil {
+			return kerrors.NewAggregate([]error{fmt.Errorf("cannot get remote client to workload cluster: %w", err), patchErr})
+		}
 		return fmt.Errorf("cannot get remote client to workload cluster: %w", err)
 	}
 

@@ -215,6 +215,7 @@ type KThreesConfigV1Beta2Status struct {
 }
 
 // +kubebuilder:object:root=true
+// +kubebuilder:deprecatedversion:warning="bootstrap.cluster.x-k8s.io/v1beta2 KThreesConfig is deprecated; use bootstrap.cluster.x-k8s.io/v1beta3 KThreesConfig"
 // +kubebuilder:subresource:status
 
 // KThreesConfig is the Schema for the kthreesconfigs API.

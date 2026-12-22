@@ -59,22 +59,6 @@ func (c *KThreesConfig) convertFromV1beta2(src *bootstrapv1beta2.KThreesConfig) 
 	return nil
 }
 
-// convertToV1beta2 converts the v1beta1 KThreesConfigList receiver to a v1beta2 KThreesConfigList.
-func (c *KThreesConfigList) convertToV1beta2(dst *bootstrapv1beta2.KThreesConfigList) error {
-	if err := autoConvert_v1beta1_KThreesConfigList_To_v1beta2_KThreesConfigList(c, dst, nil); err != nil {
-		return fmt.Errorf("converting KThreesConfigList v1beta1 to v1beta2: %w", err)
-	}
-	return nil
-}
-
-// convertFromV1beta2 converts the v1beta1 KThreesConfigList receiver from a v1beta2 KThreesConfigList.
-func (c *KThreesConfigList) convertFromV1beta2(src *bootstrapv1beta2.KThreesConfigList) error {
-	if err := autoConvert_v1beta2_KThreesConfigList_To_v1beta1_KThreesConfigList(src, c, nil); err != nil {
-		return fmt.Errorf("converting KThreesConfigList v1beta1 from v1beta2: %w", err)
-	}
-	return nil
-}
-
 // convertToV1beta2 converts the v1beta1 KThreesConfigTemplate receiver to a v1beta2 KThreesConfigTemplate.
 func (r *KThreesConfigTemplate) convertToV1beta2(dst *bootstrapv1beta2.KThreesConfigTemplate) error {
 	if err := autoConvert_v1beta1_KThreesConfigTemplate_To_v1beta2_KThreesConfigTemplate(r, dst, nil); err != nil {
@@ -106,22 +90,6 @@ func (r *KThreesConfigTemplate) convertFromV1beta2(src *bootstrapv1beta2.KThrees
 
 	if err := utilconversion.MarshalDataUnsafeNoCopy(src, r); err != nil {
 		return fmt.Errorf("storing conversion data: %w", err)
-	}
-	return nil
-}
-
-// convertToV1beta2 converts the v1beta1 KThreesConfigTemplateList receiver to a v1beta2 KThreesConfigTemplateList.
-func (r *KThreesConfigTemplateList) convertToV1beta2(dst *bootstrapv1beta2.KThreesConfigTemplateList) error {
-	if err := autoConvert_v1beta1_KThreesConfigTemplateList_To_v1beta2_KThreesConfigTemplateList(r, dst, nil); err != nil {
-		return fmt.Errorf("converting KThreesConfigTemplateList v1beta1 to v1beta2: %w", err)
-	}
-	return nil
-}
-
-// convertFromV1beta2 converts the v1beta1 KThreesConfigTemplateList receiver from a v1beta2 KThreesConfigTemplateList.
-func (r *KThreesConfigTemplateList) convertFromV1beta2(src *bootstrapv1beta2.KThreesConfigTemplateList) error {
-	if err := autoConvert_v1beta2_KThreesConfigTemplateList_To_v1beta1_KThreesConfigTemplateList(src, r, nil); err != nil {
-		return fmt.Errorf("converting KThreesConfigTemplateList v1beta1 from v1beta2: %w", err)
 	}
 	return nil
 }

@@ -257,6 +257,9 @@ func (r *KThreesConfigReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 }
 
 func (r *KThreesConfigReconciler) joinControlplane(ctx context.Context, scope *Scope) error {
+	// Joining nodes use the cluster token, the join does not need certificates from the management cluster.
+	markCertificatesAvailable(scope.Config)
+
 	machine := &clusterv1.Machine{}
 	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(scope.ConfigOwner.Object, machine); err != nil {
 		return fmt.Errorf("cannot convert %s to Machine: %w", scope.ConfigOwner.GetKind(), err)
@@ -269,7 +272,13 @@ func (r *KThreesConfigReconciler) joinControlplane(ctx context.Context, scope *S
 
 	tokn, err := token.Lookup(ctx, r.Client, client.ObjectKeyFromObject(scope.Cluster))
 	if err != nil {
-		markDataSecretGenerationFailed(scope.Config, err)
+		v1beta1conditions.MarkFalse(scope.Config, bootstrapv1.DataSecretAvailableV1Beta1Condition, bootstrapv1.DataSecretGenerationFailedV1Beta1Reason, clusterv1.ConditionSeverityWarning, "%s", err.Error())
+		conditions.Set(scope.Config, metav1.Condition{
+			Type:    bootstrapv1.KThreesConfigDataSecretAvailableCondition,
+			Status:  metav1.ConditionFalse,
+			Reason:  bootstrapv1.KThreesConfigDataSecretNotAvailableReason,
+			Message: fmt.Sprintf("Failed to generate the bootstrap data secret: %s", err.Error()),
+		})
 		return err
 	}
 
@@ -291,14 +300,26 @@ func (r *KThreesConfigReconciler) joinControlplane(ctx context.Context, scope *S
 
 	files, err := r.resolveFiles(ctx, scope.Config)
 	if err != nil {
-		markDataSecretGenerationFailed(scope.Config, err)
+		v1beta1conditions.MarkFalse(scope.Config, bootstrapv1.DataSecretAvailableV1Beta1Condition, bootstrapv1.DataSecretGenerationFailedV1Beta1Reason, clusterv1.ConditionSeverityWarning, "%s", err.Error())
+		conditions.Set(scope.Config, metav1.Condition{
+			Type:    bootstrapv1.KThreesConfigDataSecretAvailableCondition,
+			Status:  metav1.ConditionFalse,
+			Reason:  bootstrapv1.KThreesConfigDataSecretNotAvailableReason,
+			Message: fmt.Sprintf("Failed to generate the bootstrap data secret: %s", err.Error()),
+		})
 		return err
 	}
 
 	if scope.Config.Spec.IsEtcdEmbedded() {
 		etcdProxyFile, err := r.resolveEtcdProxyFile(scope.Config)
 		if err != nil {
-			markDataSecretGenerationFailed(scope.Config, err)
+			v1beta1conditions.MarkFalse(scope.Config, bootstrapv1.DataSecretAvailableV1Beta1Condition, bootstrapv1.DataSecretGenerationFailedV1Beta1Reason, clusterv1.ConditionSeverityWarning, "%s", err.Error())
+			conditions.Set(scope.Config, metav1.Condition{
+				Type:    bootstrapv1.KThreesConfigDataSecretAvailableCondition,
+				Status:  metav1.ConditionFalse,
+				Reason:  bootstrapv1.KThreesConfigDataSecretNotAvailableReason,
+				Message: fmt.Sprintf("Failed to generate the bootstrap data secret: %s", err.Error()),
+			})
 			return fmt.Errorf("failed to resolve etcd proxy file: %w", err)
 		}
 
@@ -330,6 +351,9 @@ func (r *KThreesConfigReconciler) joinControlplane(ctx context.Context, scope *S
 }
 
 func (r *KThreesConfigReconciler) joinWorker(ctx context.Context, scope *Scope) error {
+	// Joining nodes use the cluster token, the join does not need certificates from the management cluster.
+	markCertificatesAvailable(scope.Config)
+
 	machine := &clusterv1.Machine{}
 	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(scope.ConfigOwner.Object, machine); err != nil {
 		return fmt.Errorf("cannot convert %s to Machine: %w", scope.ConfigOwner.GetKind(), err)
@@ -342,7 +366,13 @@ func (r *KThreesConfigReconciler) joinWorker(ctx context.Context, scope *Scope) 
 
 	tokn, err := token.Lookup(ctx, r.Client, client.ObjectKeyFromObject(scope.Cluster))
 	if err != nil {
-		markDataSecretGenerationFailed(scope.Config, err)
+		v1beta1conditions.MarkFalse(scope.Config, bootstrapv1.DataSecretAvailableV1Beta1Condition, bootstrapv1.DataSecretGenerationFailedV1Beta1Reason, clusterv1.ConditionSeverityWarning, "%s", err.Error())
+		conditions.Set(scope.Config, metav1.Condition{
+			Type:    bootstrapv1.KThreesConfigDataSecretAvailableCondition,
+			Status:  metav1.ConditionFalse,
+			Reason:  bootstrapv1.KThreesConfigDataSecretNotAvailableReason,
+			Message: fmt.Sprintf("Failed to generate the bootstrap data secret: %s", err.Error()),
+		})
 		return err
 	}
 
@@ -362,7 +392,13 @@ func (r *KThreesConfigReconciler) joinWorker(ctx context.Context, scope *Scope) 
 
 	files, err := r.resolveFiles(ctx, scope.Config)
 	if err != nil {
-		markDataSecretGenerationFailed(scope.Config, err)
+		v1beta1conditions.MarkFalse(scope.Config, bootstrapv1.DataSecretAvailableV1Beta1Condition, bootstrapv1.DataSecretGenerationFailedV1Beta1Reason, clusterv1.ConditionSeverityWarning, "%s", err.Error())
+		conditions.Set(scope.Config, metav1.Condition{
+			Type:    bootstrapv1.KThreesConfigDataSecretAvailableCondition,
+			Status:  metav1.ConditionFalse,
+			Reason:  bootstrapv1.KThreesConfigDataSecretNotAvailableReason,
+			Message: fmt.Sprintf("Failed to generate the bootstrap data secret: %s", err.Error()),
+		})
 		return err
 	}
 
@@ -465,15 +501,18 @@ func (r *KThreesConfigReconciler) handleClusterNotInitialized(ctx context.Contex
 	// initialize the DataSecretAvailableCondition if missing.
 	// this is required in order to avoid the condition's LastTransitionTime to flicker in case of errors surfacing
 	// using the DataSecretGeneratedFailedReason
-	if !conditions.Has(scope.Config, bootstrapv1.KThreesConfigDataSecretAvailableCondition) {
+	if v1beta1conditions.GetReason(scope.Config, bootstrapv1.DataSecretAvailableV1Beta1Condition) != bootstrapv1.DataSecretGenerationFailedV1Beta1Reason {
 		v1beta1conditions.MarkFalse(scope.Config, bootstrapv1.DataSecretAvailableV1Beta1Condition, clusterv1.WaitingForControlPlaneAvailableV1Beta1Reason, clusterv1.ConditionSeverityInfo, "")
-		conditions.Set(scope.Config, metav1.Condition{
-			Type:    bootstrapv1.KThreesConfigDataSecretAvailableCondition,
-			Status:  metav1.ConditionFalse,
-			Reason:  bootstrapv1.KThreesConfigDataSecretNotAvailableReason,
-			Message: "Waiting for Cluster control plane to be initialized",
-		})
 	}
+	// Always update the condition, so the message doesn't stay on an earlier wait (e.g. for the infrastructure).
+	// Setting it again doesn't change its LastTransitionTime while the status stays False, and a generation failure
+	// later in this reconcile sets its own message.
+	conditions.Set(scope.Config, metav1.Condition{
+		Type:    bootstrapv1.KThreesConfigDataSecretAvailableCondition,
+		Status:  metav1.ConditionFalse,
+		Reason:  bootstrapv1.KThreesConfigDataSecretNotAvailableReason,
+		Message: "Waiting for Cluster control plane to be initialized",
+	})
 
 	// if it's NOT a control plane machine, requeue
 	if !scope.ConfigOwner.IsControlPlaneMachine() {
@@ -558,14 +597,26 @@ func (r *KThreesConfigReconciler) handleClusterNotInitialized(ctx context.Contex
 
 	files, err := r.resolveFiles(ctx, scope.Config)
 	if err != nil {
-		markDataSecretGenerationFailed(scope.Config, err)
+		v1beta1conditions.MarkFalse(scope.Config, bootstrapv1.DataSecretAvailableV1Beta1Condition, bootstrapv1.DataSecretGenerationFailedV1Beta1Reason, clusterv1.ConditionSeverityWarning, "%s", err.Error())
+		conditions.Set(scope.Config, metav1.Condition{
+			Type:    bootstrapv1.KThreesConfigDataSecretAvailableCondition,
+			Status:  metav1.ConditionFalse,
+			Reason:  bootstrapv1.KThreesConfigDataSecretNotAvailableReason,
+			Message: fmt.Sprintf("Failed to generate the bootstrap data secret: %s", err.Error()),
+		})
 		return ctrl.Result{}, err
 	}
 
 	if scope.Config.Spec.IsEtcdEmbedded() {
 		etcdProxyFile, err := r.resolveEtcdProxyFile(scope.Config)
 		if err != nil {
-			markDataSecretGenerationFailed(scope.Config, err)
+			v1beta1conditions.MarkFalse(scope.Config, bootstrapv1.DataSecretAvailableV1Beta1Condition, bootstrapv1.DataSecretGenerationFailedV1Beta1Reason, clusterv1.ConditionSeverityWarning, "%s", err.Error())
+			conditions.Set(scope.Config, metav1.Condition{
+				Type:    bootstrapv1.KThreesConfigDataSecretAvailableCondition,
+				Status:  metav1.ConditionFalse,
+				Reason:  bootstrapv1.KThreesConfigDataSecretNotAvailableReason,
+				Message: fmt.Sprintf("Failed to generate the bootstrap data secret: %s", err.Error()),
+			})
 			return ctrl.Result{}, fmt.Errorf("failed to resolve etcd proxy file: %w", err)
 		}
 		files = append(files, *etcdProxyFile)
@@ -668,21 +719,15 @@ func markDataSecretAndCertificatesAvailable(config *bootstrapv1.KThreesConfig) {
 		Status: metav1.ConditionTrue,
 		Reason: bootstrapv1.KThreesConfigDataSecretAvailableReason,
 	})
+	markCertificatesAvailable(config)
+}
+
+// markCertificatesAvailable sets the CertificatesAvailable condition to true.
+func markCertificatesAvailable(config *bootstrapv1.KThreesConfig) {
 	conditions.Set(config, metav1.Condition{
 		Type:   bootstrapv1.KThreesConfigCertificatesAvailableCondition,
 		Status: metav1.ConditionTrue,
 		Reason: bootstrapv1.KThreesConfigCertificatesAvailableReason,
-	})
-}
-
-// markDataSecretGenerationFailed reports a failure in generating the bootstrap data secret.
-func markDataSecretGenerationFailed(config *bootstrapv1.KThreesConfig, err error) {
-	v1beta1conditions.MarkFalse(config, bootstrapv1.DataSecretAvailableV1Beta1Condition, bootstrapv1.DataSecretGenerationFailedV1Beta1Reason, clusterv1.ConditionSeverityWarning, "%s", err.Error())
-	conditions.Set(config, metav1.Condition{
-		Type:    bootstrapv1.KThreesConfigDataSecretAvailableCondition,
-		Status:  metav1.ConditionFalse,
-		Reason:  bootstrapv1.KThreesConfigDataSecretNotAvailableReason,
-		Message: fmt.Sprintf("Failed to generate the bootstrap data secret: %s", err.Error()),
 	})
 }
 

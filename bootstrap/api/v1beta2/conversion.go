@@ -71,24 +71,6 @@ func (c *KThreesConfig) ConvertFrom(srcRaw ctrlconversion.Hub) error {
 	return nil
 }
 
-// ConvertTo converts the v1beta2 KThreesConfigList receiver to a v1beta3 KThreesConfigList.
-func (c *KThreesConfigList) ConvertTo(dstRaw ctrlconversion.Hub) error {
-	dst := dstRaw.(*bootstrapv1.KThreesConfigList)
-	if err := Convert_v1beta2_KThreesConfigList_To_v1beta3_KThreesConfigList(c, dst, nil); err != nil {
-		return fmt.Errorf("converting KThreesConfigList v1beta2 to v1beta3: %w", err)
-	}
-	return nil
-}
-
-// ConvertFrom converts the v1beta2 KThreesConfigList receiver from a v1beta3 KThreesConfigList.
-func (c *KThreesConfigList) ConvertFrom(srcRaw ctrlconversion.Hub) error {
-	src := srcRaw.(*bootstrapv1.KThreesConfigList)
-	if err := Convert_v1beta3_KThreesConfigList_To_v1beta2_KThreesConfigList(src, c, nil); err != nil {
-		return fmt.Errorf("converting KThreesConfigList v1beta2 from v1beta3: %w", err)
-	}
-	return nil
-}
-
 // ConvertTo converts the v1beta2 KThreesConfigTemplate receiver to a v1beta3 KThreesConfigTemplate.
 func (r *KThreesConfigTemplate) ConvertTo(dstRaw ctrlconversion.Hub) error {
 	dst := dstRaw.(*bootstrapv1.KThreesConfigTemplate)
@@ -96,9 +78,14 @@ func (r *KThreesConfigTemplate) ConvertTo(dstRaw ctrlconversion.Hub) error {
 		return fmt.Errorf("converting KThreesConfigTemplate v1beta2 to v1beta3: %w", err)
 	}
 
-	// Drop the conversion data annotation; there are no fields to restore yet.
-	if _, err := utilconversion.UnmarshalData(r, &bootstrapv1.KThreesConfigTemplate{}); err != nil {
+	// Manually restore data.
+	restored := &bootstrapv1.KThreesConfigTemplate{}
+	ok, err := utilconversion.UnmarshalData(r, restored)
+	if err != nil {
 		return fmt.Errorf("unmarshalling stored conversion data: %w", err)
+	}
+	if ok {
+		dst.Spec.Template.ObjectMeta = restored.Spec.Template.ObjectMeta
 	}
 	return nil
 }
@@ -116,24 +103,6 @@ func (r *KThreesConfigTemplate) ConvertFrom(srcRaw ctrlconversion.Hub) error {
 	r.SetAnnotations(maps.Clone(r.GetAnnotations()))
 	if err := utilconversion.MarshalData(src, r); err != nil {
 		return fmt.Errorf("storing conversion data: %w", err)
-	}
-	return nil
-}
-
-// ConvertTo converts the v1beta2 KThreesConfigTemplateList receiver to a v1beta3 KThreesConfigTemplateList.
-func (r *KThreesConfigTemplateList) ConvertTo(dstRaw ctrlconversion.Hub) error {
-	dst := dstRaw.(*bootstrapv1.KThreesConfigTemplateList)
-	if err := Convert_v1beta2_KThreesConfigTemplateList_To_v1beta3_KThreesConfigTemplateList(r, dst, nil); err != nil {
-		return fmt.Errorf("converting KThreesConfigTemplateList v1beta2 to v1beta3: %w", err)
-	}
-	return nil
-}
-
-// ConvertFrom converts the v1beta2 KThreesConfigTemplateList receiver from a v1beta3 KThreesConfigTemplateList.
-func (r *KThreesConfigTemplateList) ConvertFrom(srcRaw ctrlconversion.Hub) error {
-	src := srcRaw.(*bootstrapv1.KThreesConfigTemplateList)
-	if err := Convert_v1beta3_KThreesConfigTemplateList_To_v1beta2_KThreesConfigTemplateList(src, r, nil); err != nil {
-		return fmt.Errorf("converting KThreesConfigTemplateList v1beta2 from v1beta3: %w", err)
 	}
 	return nil
 }
@@ -224,4 +193,11 @@ func Convert_v1beta2_KThreesConfigSpec_To_v1beta3_KThreesConfigSpec(in *KThreesC
 // NOTE: This is defined explicitly so it can be used by conversion-gen in other packages (e.g. controlplane/api/v1beta2).
 func Convert_v1beta3_KThreesConfigSpec_To_v1beta2_KThreesConfigSpec(in *bootstrapv1.KThreesConfigSpec, out *KThreesConfigSpec, s apimachineryconversion.Scope) error { //nolint: stylecheck
 	return autoConvert_v1beta3_KThreesConfigSpec_To_v1beta2_KThreesConfigSpec(in, out, s)
+}
+
+// Convert_v1beta3_KThreesConfigTemplateResource_To_v1beta2_KThreesConfigTemplateResource converts
+// KThreesConfigTemplateResource v1beta3 to v1beta2.
+// NOTE: metadata does not exist in v1beta2, it is restored in ConvertTo.
+func Convert_v1beta3_KThreesConfigTemplateResource_To_v1beta2_KThreesConfigTemplateResource(in *bootstrapv1.KThreesConfigTemplateResource, out *KThreesConfigTemplateResource, s apimachineryconversion.Scope) error { //nolint: stylecheck
+	return autoConvert_v1beta3_KThreesConfigTemplateResource_To_v1beta2_KThreesConfigTemplateResource(in, out, s)
 }

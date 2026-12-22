@@ -16,7 +16,7 @@ spec:
   versions:
   - deprecated: true
     deprecationWarning: bootstrap.cluster.x-k8s.io/v1beta1 KThreesConfigTemplate is
-      deprecated; use bootstrap.cluster.x-k8s.io/v1beta2 KThreesConfigTemplate
+      deprecated; use bootstrap.cluster.x-k8s.io/v1beta3 KThreesConfigTemplate
     name: v1beta1
     schema:
       openAPIV3Schema:
@@ -243,7 +243,10 @@ spec:
         type: object
     served: true
     storage: false
-  - name: v1beta2
+  - deprecated: true
+    deprecationWarning: bootstrap.cluster.x-k8s.io/v1beta2 KThreesConfigTemplate is
+      deprecated; use bootstrap.cluster.x-k8s.io/v1beta3 KThreesConfigTemplate
+    name: v1beta2
     schema:
       openAPIV3Schema:
         description: KThreesConfigTemplate is the Schema for the kthreesconfigtemplates

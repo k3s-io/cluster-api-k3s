@@ -113,19 +113,3 @@ func (in *KThreesControlPlane) convertFromV1beta2(src *controlplanev1beta2.KThre
 	}
 	return nil
 }
-
-// convertToV1beta2 converts the v1beta1 KThreesControlPlaneList receiver to a v1beta2 KThreesControlPlaneList.
-func (in *KThreesControlPlaneList) convertToV1beta2(dst *controlplanev1beta2.KThreesControlPlaneList) error {
-	if err := Convert_v1beta1_KThreesControlPlaneList_To_v1beta2_KThreesControlPlaneList(in, dst, nil); err != nil {
-		return fmt.Errorf("converting KThreesControlPlaneList v1beta1 to v1beta2: %w", err)
-	}
-	return nil
-}
-
-// convertFromV1beta2 converts the v1beta1 KThreesControlPlaneList receiver from a v1beta2 KThreesControlPlaneList.
-func (in *KThreesControlPlaneList) convertFromV1beta2(src *controlplanev1beta2.KThreesControlPlaneList) error {
-	if err := Convert_v1beta2_KThreesControlPlaneList_To_v1beta1_KThreesControlPlaneList(src, in, nil); err != nil {
-		return fmt.Errorf("converting KThreesControlPlaneList v1beta1 from v1beta2: %w", err)
-	}
-	return nil
-}

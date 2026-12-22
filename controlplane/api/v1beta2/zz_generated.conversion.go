@@ -114,16 +114,6 @@ func RegisterConversions(s *runtime.Scheme) error {
 	}); err != nil {
 		return err
 	}
-	if err := s.AddGeneratedConversionFunc((*RemediationStrategy)(nil), (*v1beta3.RemediationStrategy)(nil), func(a, b interface{}, scope conversion.Scope) error {
-		return Convert_v1beta2_RemediationStrategy_To_v1beta3_RemediationStrategy(a.(*RemediationStrategy), b.(*v1beta3.RemediationStrategy), scope)
-	}); err != nil {
-		return err
-	}
-	if err := s.AddGeneratedConversionFunc((*v1beta3.RemediationStrategy)(nil), (*RemediationStrategy)(nil), func(a, b interface{}, scope conversion.Scope) error {
-		return Convert_v1beta3_RemediationStrategy_To_v1beta2_RemediationStrategy(a.(*v1beta3.RemediationStrategy), b.(*RemediationStrategy), scope)
-	}); err != nil {
-		return err
-	}
 	if err := s.AddConversionFunc((*v1.Condition)(nil), (*v1beta1.Condition)(nil), func(a, b interface{}, scope conversion.Scope) error {
 		return Convert_v1_Condition_To_v1beta1_Condition(a.(*v1.Condition), b.(*v1beta1.Condition), scope)
 	}); err != nil {
@@ -146,6 +136,11 @@ func RegisterConversions(s *runtime.Scheme) error {
 	}
 	if err := s.AddConversionFunc((*KThreesControlPlaneMachineTemplate)(nil), (*v1beta3.KThreesControlPlaneMachineTemplate)(nil), func(a, b interface{}, scope conversion.Scope) error {
 		return Convert_v1beta2_KThreesControlPlaneMachineTemplate_To_v1beta3_KThreesControlPlaneMachineTemplate(a.(*KThreesControlPlaneMachineTemplate), b.(*v1beta3.KThreesControlPlaneMachineTemplate), scope)
+	}); err != nil {
+		return err
+	}
+	if err := s.AddConversionFunc((*KThreesControlPlaneMachineTemplate)(nil), (*v1beta3.KThreesControlPlaneTemplateMachineTemplate)(nil), func(a, b interface{}, scope conversion.Scope) error {
+		return Convert_v1beta2_KThreesControlPlaneMachineTemplate_To_v1beta3_KThreesControlPlaneTemplateMachineTemplate(a.(*KThreesControlPlaneMachineTemplate), b.(*v1beta3.KThreesControlPlaneTemplateMachineTemplate), scope)
 	}); err != nil {
 		return err
 	}
@@ -174,6 +169,11 @@ func RegisterConversions(s *runtime.Scheme) error {
 	}); err != nil {
 		return err
 	}
+	if err := s.AddConversionFunc((*RemediationStrategy)(nil), (*v1beta3.RemediationStrategy)(nil), func(a, b interface{}, scope conversion.Scope) error {
+		return Convert_v1beta2_RemediationStrategy_To_v1beta3_RemediationStrategy(a.(*RemediationStrategy), b.(*v1beta3.RemediationStrategy), scope)
+	}); err != nil {
+		return err
+	}
 	if err := s.AddConversionFunc((*v1beta3.KThreesControlPlaneMachineTemplateSpec)(nil), (*KThreesControlPlaneMachineTemplateSpec)(nil), func(a, b interface{}, scope conversion.Scope) error {
 		return Convert_v1beta3_KThreesControlPlaneMachineTemplateSpec_To_v1beta2_KThreesControlPlaneMachineTemplateSpec(a.(*v1beta3.KThreesControlPlaneMachineTemplateSpec), b.(*KThreesControlPlaneMachineTemplateSpec), scope)
 	}); err != nil {
@@ -194,8 +194,18 @@ func RegisterConversions(s *runtime.Scheme) error {
 	}); err != nil {
 		return err
 	}
+	if err := s.AddConversionFunc((*v1beta3.KThreesControlPlaneTemplateMachineTemplate)(nil), (*KThreesControlPlaneMachineTemplate)(nil), func(a, b interface{}, scope conversion.Scope) error {
+		return Convert_v1beta3_KThreesControlPlaneTemplateMachineTemplate_To_v1beta2_KThreesControlPlaneMachineTemplate(a.(*v1beta3.KThreesControlPlaneTemplateMachineTemplate), b.(*KThreesControlPlaneMachineTemplate), scope)
+	}); err != nil {
+		return err
+	}
 	if err := s.AddConversionFunc((*v1beta3.KThreesControlPlaneTemplateResourceSpec)(nil), (*KThreesControlPlaneTemplateResourceSpec)(nil), func(a, b interface{}, scope conversion.Scope) error {
 		return Convert_v1beta3_KThreesControlPlaneTemplateResourceSpec_To_v1beta2_KThreesControlPlaneTemplateResourceSpec(a.(*v1beta3.KThreesControlPlaneTemplateResourceSpec), b.(*KThreesControlPlaneTemplateResourceSpec), scope)
+	}); err != nil {
+		return err
+	}
+	if err := s.AddConversionFunc((*v1beta3.RemediationStrategy)(nil), (*RemediationStrategy)(nil), func(a, b interface{}, scope conversion.Scope) error {
+		return Convert_v1beta3_RemediationStrategy_To_v1beta2_RemediationStrategy(a.(*v1beta3.RemediationStrategy), b.(*RemediationStrategy), scope)
 	}); err != nil {
 		return err
 	}
@@ -327,7 +337,15 @@ func autoConvert_v1beta2_KThreesControlPlaneSpec_To_v1beta3_KThreesControlPlaneS
 	if err := Convert_v1beta2_KThreesControlPlaneMachineTemplate_To_v1beta3_KThreesControlPlaneMachineTemplate(&in.MachineTemplate, &out.MachineTemplate, s); err != nil {
 		return err
 	}
-	out.RemediationStrategy = (*v1beta3.RemediationStrategy)(unsafe.Pointer(in.RemediationStrategy))
+	if in.RemediationStrategy != nil {
+		in, out := &in.RemediationStrategy, &out.RemediationStrategy
+		*out = new(v1beta3.RemediationStrategy)
+		if err := Convert_v1beta2_RemediationStrategy_To_v1beta3_RemediationStrategy(*in, *out, s); err != nil {
+			return err
+		}
+	} else {
+		out.RemediationStrategy = nil
+	}
 	return nil
 }
 
@@ -341,7 +359,15 @@ func autoConvert_v1beta3_KThreesControlPlaneSpec_To_v1beta2_KThreesControlPlaneS
 		return err
 	}
 	// WARNING: in.Rollout requires manual conversion: does not exist in peer-type
-	out.RemediationStrategy = (*RemediationStrategy)(unsafe.Pointer(in.RemediationStrategy))
+	if in.RemediationStrategy != nil {
+		in, out := &in.RemediationStrategy, &out.RemediationStrategy
+		*out = new(RemediationStrategy)
+		if err := Convert_v1beta3_RemediationStrategy_To_v1beta2_RemediationStrategy(*in, *out, s); err != nil {
+			return err
+		}
+	} else {
+		out.RemediationStrategy = nil
+	}
 	return nil
 }
 
@@ -513,22 +539,38 @@ func autoConvert_v1beta2_KThreesControlPlaneTemplateResourceSpec_To_v1beta3_KThr
 		return err
 	}
 	// WARNING: in.RolloutAfter requires manual conversion: does not exist in peer-type
-	if err := Convert_v1beta2_KThreesControlPlaneMachineTemplate_To_v1beta3_KThreesControlPlaneMachineTemplate(&in.MachineTemplate, &out.MachineTemplate, s); err != nil {
+	if err := Convert_v1beta2_KThreesControlPlaneMachineTemplate_To_v1beta3_KThreesControlPlaneTemplateMachineTemplate(&in.MachineTemplate, &out.MachineTemplate, s); err != nil {
 		return err
 	}
-	out.RemediationStrategy = (*v1beta3.RemediationStrategy)(unsafe.Pointer(in.RemediationStrategy))
+	if in.RemediationStrategy != nil {
+		in, out := &in.RemediationStrategy, &out.RemediationStrategy
+		*out = new(v1beta3.RemediationStrategy)
+		if err := Convert_v1beta2_RemediationStrategy_To_v1beta3_RemediationStrategy(*in, *out, s); err != nil {
+			return err
+		}
+	} else {
+		out.RemediationStrategy = nil
+	}
 	return nil
 }
 
 func autoConvert_v1beta3_KThreesControlPlaneTemplateResourceSpec_To_v1beta2_KThreesControlPlaneTemplateResourceSpec(in *v1beta3.KThreesControlPlaneTemplateResourceSpec, out *KThreesControlPlaneTemplateResourceSpec, s conversion.Scope) error {
-	if err := Convert_v1beta3_KThreesControlPlaneMachineTemplate_To_v1beta2_KThreesControlPlaneMachineTemplate(&in.MachineTemplate, &out.MachineTemplate, s); err != nil {
+	if err := Convert_v1beta3_KThreesControlPlaneTemplateMachineTemplate_To_v1beta2_KThreesControlPlaneMachineTemplate(&in.MachineTemplate, &out.MachineTemplate, s); err != nil {
 		return err
 	}
 	if err := apiv1beta2.Convert_v1beta3_KThreesConfigSpec_To_v1beta2_KThreesConfigSpec(&in.KThreesConfigSpec, &out.KThreesConfigSpec, s); err != nil {
 		return err
 	}
 	// WARNING: in.Rollout requires manual conversion: does not exist in peer-type
-	out.RemediationStrategy = (*RemediationStrategy)(unsafe.Pointer(in.RemediationStrategy))
+	if in.RemediationStrategy != nil {
+		in, out := &in.RemediationStrategy, &out.RemediationStrategy
+		*out = new(RemediationStrategy)
+		if err := Convert_v1beta3_RemediationStrategy_To_v1beta2_RemediationStrategy(*in, *out, s); err != nil {
+			return err
+		}
+	} else {
+		out.RemediationStrategy = nil
+	}
 	return nil
 }
 
@@ -582,24 +624,14 @@ func Convert_v1beta3_LastRemediationStatus_To_v1beta2_LastRemediationStatus(in *
 
 func autoConvert_v1beta2_RemediationStrategy_To_v1beta3_RemediationStrategy(in *RemediationStrategy, out *v1beta3.RemediationStrategy, s conversion.Scope) error {
 	out.MaxRetry = (*int32)(unsafe.Pointer(in.MaxRetry))
-	out.RetryPeriod = in.RetryPeriod
-	out.MinHealthyPeriod = (*v1.Duration)(unsafe.Pointer(in.MinHealthyPeriod))
+	// WARNING: in.RetryPeriod requires manual conversion: does not exist in peer-type
+	// WARNING: in.MinHealthyPeriod requires manual conversion: does not exist in peer-type
 	return nil
-}
-
-// Convert_v1beta2_RemediationStrategy_To_v1beta3_RemediationStrategy is an autogenerated conversion function.
-func Convert_v1beta2_RemediationStrategy_To_v1beta3_RemediationStrategy(in *RemediationStrategy, out *v1beta3.RemediationStrategy, s conversion.Scope) error {
-	return autoConvert_v1beta2_RemediationStrategy_To_v1beta3_RemediationStrategy(in, out, s)
 }
 
 func autoConvert_v1beta3_RemediationStrategy_To_v1beta2_RemediationStrategy(in *v1beta3.RemediationStrategy, out *RemediationStrategy, s conversion.Scope) error {
 	out.MaxRetry = (*int32)(unsafe.Pointer(in.MaxRetry))
-	out.RetryPeriod = in.RetryPeriod
-	out.MinHealthyPeriod = (*v1.Duration)(unsafe.Pointer(in.MinHealthyPeriod))
+	// WARNING: in.RetryPeriodSeconds requires manual conversion: does not exist in peer-type
+	// WARNING: in.MinHealthyPeriodSeconds requires manual conversion: does not exist in peer-type
 	return nil
-}
-
-// Convert_v1beta3_RemediationStrategy_To_v1beta2_RemediationStrategy is an autogenerated conversion function.
-func Convert_v1beta3_RemediationStrategy_To_v1beta2_RemediationStrategy(in *v1beta3.RemediationStrategy, out *RemediationStrategy, s conversion.Scope) error {
-	return autoConvert_v1beta3_RemediationStrategy_To_v1beta2_RemediationStrategy(in, out, s)
 }

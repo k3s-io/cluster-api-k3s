@@ -48,7 +48,7 @@ spec:
       type: integer
     deprecated: true
     deprecationWarning: controlplane.cluster.x-k8s.io/v1beta1 KThreesControlPlane
-      is deprecated; use controlplane.cluster.x-k8s.io/v1beta2 KThreesControlPlane
+      is deprecated; use controlplane.cluster.x-k8s.io/v1beta3 KThreesControlPlane
     name: v1beta1
     schema:
       openAPIV3Schema:
@@ -597,6 +597,9 @@ spec:
       jsonPath: .status.unavailableReplicas
       name: Unavailable
       type: integer
+    deprecated: true
+    deprecationWarning: controlplane.cluster.x-k8s.io/v1beta2 KThreesControlPlane
+      is deprecated; use controlplane.cluster.x-k8s.io/v1beta3 KThreesControlPlane
     name: v1beta2
     schema:
       openAPIV3Schema:

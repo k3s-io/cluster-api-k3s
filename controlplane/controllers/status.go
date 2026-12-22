@@ -137,16 +137,13 @@ func setAvailableCondition(kcp *controlplanev1.KThreesControlPlane, readyNodes *
 	}
 
 	if readyNodes == nil {
-		// Keep the current condition if it was not possible to read the status of the workload cluster,
-		// in order to avoid flickering in case of temporary connection issues.
-		if !conditions.Has(kcp, controlplanev1.KThreesControlPlaneAvailableCondition) {
-			conditions.Set(kcp, metav1.Condition{
-				Type:    controlplanev1.KThreesControlPlaneAvailableCondition,
-				Status:  metav1.ConditionUnknown,
-				Reason:  clusterv1.AvailableUnknownReason,
-				Message: "Failed to read the status of the workload cluster",
-			})
-		}
+		// It was not possible to read the status of the workload cluster.
+		conditions.Set(kcp, metav1.Condition{
+			Type:    controlplanev1.KThreesControlPlaneAvailableCondition,
+			Status:  metav1.ConditionUnknown,
+			Reason:  controlplanev1.KThreesControlPlaneAvailableInspectionFailedReason,
+			Message: "Failed to read the status of the workload cluster",
+		})
 		return
 	}
 
@@ -416,4 +413,104 @@ func aggregateStaleMachines(machines collections.Machines) string {
 		return fmt.Sprintf("Machine %s is in deletion since more than 15m", strings.Join(names, ", "))
 	}
 	return fmt.Sprintf("Machines %s are in deletion since more than 15m", strings.Join(names, ", "))
+}
+
+func setMachinesUpToDateCondition(ctx context.Context, kcp *controlplanev1.KThreesControlPlane, machines collections.Machines) {
+	// Only consider Machines that have an UpToDate condition or are older than 10s.
+	// This is done to ensure the MachinesUpToDate condition doesn't flicker after a new Machine is created,
+	// because it can take a bit until the UpToDate condition is set on a new Machine.
+	machines = machines.Filter(func(machine *clusterv1.Machine) bool {
+		return conditions.Has(machine, clusterv1.MachineUpToDateCondition) || time.Since(machine.CreationTimestamp.Time) > 10*time.Second
+	})
+
+	if len(machines) == 0 {
+		conditions.Set(kcp, metav1.Condition{
+			Type:   controlplanev1.KThreesControlPlaneMachinesUpToDateCondition,
+			Status: metav1.ConditionTrue,
+			Reason: controlplanev1.KThreesControlPlaneMachinesUpToDateNoReplicasReason,
+		})
+		return
+	}
+
+	upToDateCondition, err := conditions.NewAggregateCondition(
+		machines.UnsortedList(), clusterv1.MachineUpToDateCondition,
+		conditions.TargetConditionType(controlplanev1.KThreesControlPlaneMachinesUpToDateCondition),
+		// Using a custom merge strategy to override reasons applied during merge.
+		conditions.CustomMergeStrategy{
+			MergeStrategy: conditions.DefaultMergeStrategy(
+				conditions.ComputeReasonFunc(conditions.GetDefaultComputeMergeReasonFunc(
+					controlplanev1.KThreesControlPlaneMachinesNotUpToDateReason,
+					controlplanev1.KThreesControlPlaneMachinesUpToDateUnknownReason,
+					controlplanev1.KThreesControlPlaneMachinesUpToDateReason,
+				)),
+			),
+		},
+	)
+	if err != nil {
+		conditions.Set(kcp, metav1.Condition{
+			Type:    controlplanev1.KThreesControlPlaneMachinesUpToDateCondition,
+			Status:  metav1.ConditionUnknown,
+			Reason:  controlplanev1.KThreesControlPlaneMachinesUpToDateInternalErrorReason,
+			Message: "Please check controller logs for errors",
+		})
+
+		ctrl.LoggerFrom(ctx).Error(err, fmt.Sprintf("Failed to aggregate Machine's %s conditions", clusterv1.MachineUpToDateCondition))
+		return
+	}
+
+	conditions.Set(kcp, *upToDateCondition)
+}
+
+func setRemediatingCondition(ctx context.Context, kcp *controlplanev1.KThreesControlPlane, machinesToBeRemediated, unhealthyMachines collections.Machines) {
+	if len(machinesToBeRemediated) == 0 {
+		conditions.Set(kcp, metav1.Condition{
+			Type:    controlplanev1.KThreesControlPlaneRemediatingCondition,
+			Status:  metav1.ConditionFalse,
+			Reason:  controlplanev1.KThreesControlPlaneNotRemediatingReason,
+			Message: aggregateUnhealthyMachines(unhealthyMachines),
+		})
+		return
+	}
+
+	remediatingCondition, err := conditions.NewAggregateCondition(
+		machinesToBeRemediated.UnsortedList(), clusterv1.MachineOwnerRemediatedCondition,
+		conditions.TargetConditionType(controlplanev1.KThreesControlPlaneRemediatingCondition),
+		// Note: in case of the remediating conditions it is not required to use a CustomMergeStrategy/ComputeReasonFunc
+		// because we are considering only machinesToBeRemediated (and we can pin the reason when we set the condition).
+	)
+	if err != nil {
+		conditions.Set(kcp, metav1.Condition{
+			Type:    controlplanev1.KThreesControlPlaneRemediatingCondition,
+			Status:  metav1.ConditionUnknown,
+			Reason:  controlplanev1.KThreesControlPlaneRemediatingInternalErrorReason,
+			Message: "Please check controller logs for errors",
+		})
+
+		ctrl.LoggerFrom(ctx).Error(err, fmt.Sprintf("Failed to aggregate Machine's %s conditions", clusterv1.MachineOwnerRemediatedCondition))
+		return
+	}
+
+	conditions.Set(kcp, metav1.Condition{
+		Type:    remediatingCondition.Type,
+		Status:  metav1.ConditionTrue,
+		Reason:  controlplanev1.KThreesControlPlaneRemediatingReason,
+		Message: remediatingCondition.Message,
+	})
+}
+
+// aggregateUnhealthyMachines returns a message listing the machines that are unhealthy but not remediated by KThreesControlPlane.
+func aggregateUnhealthyMachines(machines collections.Machines) string {
+	if len(machines) == 0 {
+		return ""
+	}
+
+	names := machines.Names()
+	sort.Strings(names)
+	if len(names) > 3 {
+		names = append(names[:3], "...")
+	}
+	if len(machines) == 1 {
+		return fmt.Sprintf("Machine %s is not healthy (not to be remediated by KThreesControlPlane)", strings.Join(names, ", "))
+	}
+	return fmt.Sprintf("Machines %s are not healthy (not to be remediated by KThreesControlPlane)", strings.Join(names, ", "))
 }

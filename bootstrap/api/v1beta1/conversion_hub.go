@@ -70,24 +70,6 @@ func (c *KThreesConfig) ConvertFrom(srcRaw ctrlconversion.Hub) error {
 	return nil
 }
 
-// ConvertTo converts the v1beta1 KThreesConfigList receiver to a v1beta3 KThreesConfigList.
-func (c *KThreesConfigList) ConvertTo(dstRaw ctrlconversion.Hub) error {
-	mid := &bootstrapv1beta2.KThreesConfigList{}
-	if err := c.convertToV1beta2(mid); err != nil {
-		return err
-	}
-	return mid.ConvertTo(dstRaw)
-}
-
-// ConvertFrom converts the v1beta1 KThreesConfigList receiver from a v1beta3 KThreesConfigList.
-func (c *KThreesConfigList) ConvertFrom(srcRaw ctrlconversion.Hub) error {
-	mid := &bootstrapv1beta2.KThreesConfigList{}
-	if err := mid.ConvertFrom(srcRaw); err != nil {
-		return err
-	}
-	return c.convertFromV1beta2(mid)
-}
-
 // ConvertTo converts the v1beta1 KThreesConfigTemplate receiver to a v1beta3 KThreesConfigTemplate.
 func (r *KThreesConfigTemplate) ConvertTo(dstRaw ctrlconversion.Hub) error {
 	dst := dstRaw.(*bootstrapv1.KThreesConfigTemplate)
@@ -119,24 +101,6 @@ func (r *KThreesConfigTemplate) ConvertFrom(srcRaw ctrlconversion.Hub) error {
 	}
 	setAnnotation(r, HubDataAnnotation, hubData)
 	return nil
-}
-
-// ConvertTo converts the v1beta1 KThreesConfigTemplateList receiver to a v1beta3 KThreesConfigTemplateList.
-func (r *KThreesConfigTemplateList) ConvertTo(dstRaw ctrlconversion.Hub) error {
-	mid := &bootstrapv1beta2.KThreesConfigTemplateList{}
-	if err := r.convertToV1beta2(mid); err != nil {
-		return err
-	}
-	return mid.ConvertTo(dstRaw)
-}
-
-// ConvertFrom converts the v1beta1 KThreesConfigTemplateList receiver from a v1beta3 KThreesConfigTemplateList.
-func (r *KThreesConfigTemplateList) ConvertFrom(srcRaw ctrlconversion.Hub) error {
-	mid := &bootstrapv1beta2.KThreesConfigTemplateList{}
-	if err := mid.ConvertFrom(srcRaw); err != nil {
-		return err
-	}
-	return r.convertFromV1beta2(mid)
 }
 
 // popAnnotation removes the annotation with the given key from obj and returns its value.

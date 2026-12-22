@@ -330,14 +330,14 @@ func (r *KThreesControlPlaneReconciler) checkRetryLimits(log logr.Logger, machin
 		return remediationInProgressData, true, nil
 	}
 
-	// Gets MinHealthyPeriod and RetryPeriod from the remediation strategy, or use defaults.
-	minHealthyPeriod := controlplanev1.DefaultMinHealthyPeriod
-	if controlPlane.KCP.Spec.RemediationStrategy != nil && controlPlane.KCP.Spec.RemediationStrategy.MinHealthyPeriod != nil {
-		minHealthyPeriod = controlPlane.KCP.Spec.RemediationStrategy.MinHealthyPeriod.Duration
-	}
+	// Gets MinHealthyPeriodSeconds and RetryPeriodSeconds from the remediation strategy, or use defaults.
+	minHealthyPeriod := time.Duration(controlplanev1.DefaultMinHealthyPeriodSeconds) * time.Second
 	retryPeriod := time.Duration(0)
 	if controlPlane.KCP.Spec.RemediationStrategy != nil {
-		retryPeriod = controlPlane.KCP.Spec.RemediationStrategy.RetryPeriod.Duration
+		if controlPlane.KCP.Spec.RemediationStrategy.MinHealthyPeriodSeconds != nil {
+			minHealthyPeriod = time.Duration(*controlPlane.KCP.Spec.RemediationStrategy.MinHealthyPeriodSeconds) * time.Second
+		}
+		retryPeriod = time.Duration(ptr.Deref(controlPlane.KCP.Spec.RemediationStrategy.RetryPeriodSeconds, 0)) * time.Second
 	}
 
 	// Gets the timestamp of the last remediation; if missing, default to a value

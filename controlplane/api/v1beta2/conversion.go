@@ -69,6 +69,19 @@ func (in *KThreesControlPlane) ConvertTo(dstRaw ctrlconversion.Hub) error {
 		dst.Status.Initialization = initialization
 	}
 
+	// Recover nil for status.replicas, which can't be represented in v1beta2.
+	if ok && in.Status.Replicas == 0 && restored.Status.Replicas == nil {
+		dst.Status.Replicas = nil
+	}
+
+	if in.Spec.RemediationStrategy != nil && dst.Spec.RemediationStrategy != nil {
+		var restoredRetryPeriodSeconds *int32
+		if restored.Spec.RemediationStrategy != nil {
+			restoredRetryPeriodSeconds = restored.Spec.RemediationStrategy.RetryPeriodSeconds
+		}
+		clusterv1.Convert_Duration_To_Pointer_int32(in.Spec.RemediationStrategy.RetryPeriod, ok, restoredRetryPeriodSeconds, &dst.Spec.RemediationStrategy.RetryPeriodSeconds)
+	}
+
 	return nil
 }
 
@@ -97,24 +110,6 @@ func (in *KThreesControlPlane) ConvertFrom(srcRaw ctrlconversion.Hub) error {
 	return nil
 }
 
-// ConvertTo converts the v1beta2 KThreesControlPlaneList receiver to a v1beta3 KThreesControlPlaneList.
-func (in *KThreesControlPlaneList) ConvertTo(dstRaw ctrlconversion.Hub) error {
-	dst := dstRaw.(*controlplanev1.KThreesControlPlaneList)
-	if err := Convert_v1beta2_KThreesControlPlaneList_To_v1beta3_KThreesControlPlaneList(in, dst, nil); err != nil {
-		return fmt.Errorf("converting KThreesControlPlaneList v1beta2 to v1beta3: %w", err)
-	}
-	return nil
-}
-
-// ConvertFrom converts the v1beta2 KThreesControlPlaneList receiver from a v1beta3 KThreesControlPlaneList.
-func (in *KThreesControlPlaneList) ConvertFrom(srcRaw ctrlconversion.Hub) error {
-	src := srcRaw.(*controlplanev1.KThreesControlPlaneList)
-	if err := Convert_v1beta3_KThreesControlPlaneList_To_v1beta2_KThreesControlPlaneList(src, in, nil); err != nil {
-		return fmt.Errorf("converting KThreesControlPlaneList v1beta2 from v1beta3: %w", err)
-	}
-	return nil
-}
-
 // ConvertTo converts the v1beta2 KThreesControlPlaneTemplate receiver to a v1beta3 KThreesControlPlaneTemplate.
 func (in *KThreesControlPlaneTemplate) ConvertTo(dstRaw ctrlconversion.Hub) error {
 	dst := dstRaw.(*controlplanev1.KThreesControlPlaneTemplate)
@@ -122,16 +117,19 @@ func (in *KThreesControlPlaneTemplate) ConvertTo(dstRaw ctrlconversion.Hub) erro
 		return fmt.Errorf("converting KThreesControlPlaneTemplate v1beta2 to v1beta3: %w", err)
 	}
 
-	infraRef, err := convertToContractVersionedObjectReference(&in.Spec.Template.Spec.MachineTemplate.InfrastructureRef)
-	if err != nil {
-		return err
-	}
-	dst.Spec.Template.Spec.MachineTemplate.Spec.InfrastructureRef = *infraRef
-
 	// Manually restore data.
 	restored := &controlplanev1.KThreesControlPlaneTemplate{}
-	if _, err := utilconversion.UnmarshalData(in, restored); err != nil {
+	ok, err := utilconversion.UnmarshalData(in, restored)
+	if err != nil {
 		return fmt.Errorf("unmarshalling stored conversion data: %w", err)
+	}
+
+	if in.Spec.Template.Spec.RemediationStrategy != nil && dst.Spec.Template.Spec.RemediationStrategy != nil {
+		var restoredRetryPeriodSeconds *int32
+		if restored.Spec.Template.Spec.RemediationStrategy != nil {
+			restoredRetryPeriodSeconds = restored.Spec.Template.Spec.RemediationStrategy.RetryPeriodSeconds
+		}
+		clusterv1.Convert_Duration_To_Pointer_int32(in.Spec.Template.Spec.RemediationStrategy.RetryPeriod, ok, restoredRetryPeriodSeconds, &dst.Spec.Template.Spec.RemediationStrategy.RetryPeriodSeconds)
 	}
 	return nil
 }
@@ -143,38 +141,12 @@ func (in *KThreesControlPlaneTemplate) ConvertFrom(srcRaw ctrlconversion.Hub) er
 		return fmt.Errorf("converting KThreesControlPlaneTemplate v1beta2 from v1beta3: %w", err)
 	}
 
-	if src.Spec.Template.Spec.MachineTemplate.Spec.InfrastructureRef.IsDefined() {
-		infraRef, err := convertToObjectReference(&src.Spec.Template.Spec.MachineTemplate.Spec.InfrastructureRef, src.Namespace)
-		if err != nil {
-			return err
-		}
-		in.Spec.Template.Spec.MachineTemplate.InfrastructureRef = *infraRef
-	}
-
 	// Preserve Hub data on down-conversion except for metadata.
 	// NOTE: The annotations map is cloned because the generated conversion copies ObjectMeta by value,
 	// and thus the map would otherwise be shared with (and mutated on) the source object.
 	in.SetAnnotations(maps.Clone(in.GetAnnotations()))
 	if err := utilconversion.MarshalData(src, in); err != nil {
 		return fmt.Errorf("storing conversion data: %w", err)
-	}
-	return nil
-}
-
-// ConvertTo converts the v1beta2 KThreesControlPlaneTemplateList receiver to a v1beta3 KThreesControlPlaneTemplateList.
-func (in *KThreesControlPlaneTemplateList) ConvertTo(dstRaw ctrlconversion.Hub) error {
-	dst := dstRaw.(*controlplanev1.KThreesControlPlaneTemplateList)
-	if err := Convert_v1beta2_KThreesControlPlaneTemplateList_To_v1beta3_KThreesControlPlaneTemplateList(in, dst, nil); err != nil {
-		return fmt.Errorf("converting KThreesControlPlaneTemplateList v1beta2 to v1beta3: %w", err)
-	}
-	return nil
-}
-
-// ConvertFrom converts the v1beta2 KThreesControlPlaneTemplateList receiver from a v1beta3 KThreesControlPlaneTemplateList.
-func (in *KThreesControlPlaneTemplateList) ConvertFrom(srcRaw ctrlconversion.Hub) error {
-	src := srcRaw.(*controlplanev1.KThreesControlPlaneTemplateList)
-	if err := Convert_v1beta3_KThreesControlPlaneTemplateList_To_v1beta2_KThreesControlPlaneTemplateList(src, in, nil); err != nil {
-		return fmt.Errorf("converting KThreesControlPlaneTemplateList v1beta2 from v1beta3: %w", err)
 	}
 	return nil
 }
@@ -251,12 +223,55 @@ func Convert_v1beta3_KThreesControlPlaneMachineTemplate_To_v1beta2_KThreesContro
 	return nil
 }
 
+// Convert_v1beta2_KThreesControlPlaneMachineTemplate_To_v1beta3_KThreesControlPlaneTemplateMachineTemplate converts the
+// v1beta2 KThreesControlPlaneMachineTemplate of a KThreesControlPlaneTemplate to v1beta3.
+// NOTE: the v1beta3 KThreesControlPlaneTemplateMachineTemplate has no infrastructureRef, because it is set from the ClusterClass.
+func Convert_v1beta2_KThreesControlPlaneMachineTemplate_To_v1beta3_KThreesControlPlaneTemplateMachineTemplate(in *KThreesControlPlaneMachineTemplate, out *controlplanev1.KThreesControlPlaneTemplateMachineTemplate, s apimachineryconversion.Scope) error { //nolint: stylecheck
+	machineTemplate := controlplanev1.KThreesControlPlaneMachineTemplate{}
+	if err := Convert_v1beta2_KThreesControlPlaneMachineTemplate_To_v1beta3_KThreesControlPlaneMachineTemplate(in, &machineTemplate, s); err != nil {
+		return err
+	}
+	out.ObjectMeta = machineTemplate.ObjectMeta
+	out.Spec.Deletion = machineTemplate.Spec.Deletion
+	out.Spec.Taints = machineTemplate.Spec.Taints
+	return nil
+}
+
+// Convert_v1beta3_KThreesControlPlaneTemplateMachineTemplate_To_v1beta2_KThreesControlPlaneMachineTemplate converts the
+// v1beta3 KThreesControlPlaneTemplateMachineTemplate to the v1beta2 KThreesControlPlaneMachineTemplate of a KThreesControlPlaneTemplate.
+func Convert_v1beta3_KThreesControlPlaneTemplateMachineTemplate_To_v1beta2_KThreesControlPlaneMachineTemplate(in *controlplanev1.KThreesControlPlaneTemplateMachineTemplate, out *KThreesControlPlaneMachineTemplate, s apimachineryconversion.Scope) error { //nolint: stylecheck
+	machineTemplate := controlplanev1.KThreesControlPlaneMachineTemplate{
+		ObjectMeta: in.ObjectMeta,
+		Spec: controlplanev1.KThreesControlPlaneMachineTemplateSpec{
+			Deletion: in.Spec.Deletion,
+			Taints:   in.Spec.Taints,
+		},
+	}
+	return Convert_v1beta3_KThreesControlPlaneMachineTemplate_To_v1beta2_KThreesControlPlaneMachineTemplate(&machineTemplate, out, s)
+}
+
 // Convert_v1beta3_KThreesControlPlaneMachineTemplateSpec_To_v1beta2_KThreesControlPlaneMachineTemplateSpec converts
 // KThreesControlPlaneMachineTemplateSpec v1beta3 to v1beta2.
 // NOTE: InfrastructureRef is converted in ConvertFrom, and Deletion in
 // Convert_v1beta3_KThreesControlPlaneMachineTemplate_To_v1beta2_KThreesControlPlaneMachineTemplate.
 func Convert_v1beta3_KThreesControlPlaneMachineTemplateSpec_To_v1beta2_KThreesControlPlaneMachineTemplateSpec(in *controlplanev1.KThreesControlPlaneMachineTemplateSpec, out *KThreesControlPlaneMachineTemplateSpec, s apimachineryconversion.Scope) error { //nolint: stylecheck
 	return autoConvert_v1beta3_KThreesControlPlaneMachineTemplateSpec_To_v1beta2_KThreesControlPlaneMachineTemplateSpec(in, out, s)
+}
+
+// Convert_v1beta2_RemediationStrategy_To_v1beta3_RemediationStrategy converts RemediationStrategy v1beta2 to v1beta3.
+func Convert_v1beta2_RemediationStrategy_To_v1beta3_RemediationStrategy(in *RemediationStrategy, out *controlplanev1.RemediationStrategy, _ apimachineryconversion.Scope) error { //nolint: stylecheck
+	out.MaxRetry = in.MaxRetry
+	out.MinHealthyPeriodSeconds = clusterv1.ConvertToSeconds(in.MinHealthyPeriod)
+	out.RetryPeriodSeconds = clusterv1.ConvertToSeconds(&in.RetryPeriod)
+	return nil
+}
+
+// Convert_v1beta3_RemediationStrategy_To_v1beta2_RemediationStrategy converts RemediationStrategy v1beta3 to v1beta2.
+func Convert_v1beta3_RemediationStrategy_To_v1beta2_RemediationStrategy(in *controlplanev1.RemediationStrategy, out *RemediationStrategy, _ apimachineryconversion.Scope) error { //nolint: stylecheck
+	out.MaxRetry = in.MaxRetry
+	out.MinHealthyPeriod = clusterv1.ConvertFromSeconds(in.MinHealthyPeriodSeconds)
+	out.RetryPeriod = ptr.Deref(clusterv1.ConvertFromSeconds(in.RetryPeriodSeconds), metav1.Duration{})
+	return nil
 }
 
 // Convert_v1beta2_KThreesControlPlaneStatus_To_v1beta3_KThreesControlPlaneStatus converts KThreesControlPlaneStatus v1beta2 to v1beta3.
@@ -281,18 +296,24 @@ func Convert_v1beta2_KThreesControlPlaneStatus_To_v1beta3_KThreesControlPlaneSta
 		out.UpToDateReplicas = in.V1Beta2.UpToDateReplicas
 	}
 
-	// Move legacy conditions, failureReason, failureMessage and replica counters to the deprecated field.
-	out.Deprecated = &controlplanev1.KThreesControlPlaneDeprecatedStatus{
-		V1Beta1: &controlplanev1.KThreesControlPlaneV1Beta1DeprecatedStatus{
-			FailureReason:       in.FailureReason,
-			FailureMessage:      in.FailureMessage,
-			UpdatedReplicas:     in.UpdatedReplicas,
-			ReadyReplicas:       in.ReadyReplicas,
-			UnavailableReplicas: in.UnavailableReplicas,
-		},
+	// Move legacy conditions, failureReason, failureMessage and replica counters to the deprecated field,
+	// only if at least one of them is set.
+	v1beta1Status := controlplanev1.KThreesControlPlaneV1Beta1DeprecatedStatus{
+		FailureReason:       in.FailureReason,
+		FailureMessage:      in.FailureMessage,
+		UpdatedReplicas:     in.UpdatedReplicas,
+		ReadyReplicas:       in.ReadyReplicas,
+		UnavailableReplicas: in.UnavailableReplicas,
+	}
+	// An empty failureMessage is not valid in v1beta3, where the field has a minimum length of 1.
+	if v1beta1Status.FailureMessage != nil && *v1beta1Status.FailureMessage == "" {
+		v1beta1Status.FailureMessage = nil
 	}
 	if in.Conditions != nil {
-		clusterv1beta1.Convert_v1beta1_Conditions_To_v1beta2_Deprecated_V1Beta1_Conditions(&in.Conditions, &out.Deprecated.V1Beta1.Conditions)
+		clusterv1beta1.Convert_v1beta1_Conditions_To_v1beta2_Deprecated_V1Beta1_Conditions(&in.Conditions, &v1beta1Status.Conditions)
+	}
+	if !reflect.DeepEqual(v1beta1Status, controlplanev1.KThreesControlPlaneV1Beta1DeprecatedStatus{}) {
+		out.Deprecated = &controlplanev1.KThreesControlPlaneDeprecatedStatus{V1Beta1: &v1beta1Status}
 	}
 
 	// NOTE: status.initialized is converted to status.initialization.controlPlaneInitialized in ConvertTo.

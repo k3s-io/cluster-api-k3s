@@ -20,12 +20,12 @@ import (
 	"time"
 
 	. "github.com/onsi/gomega"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/apitesting/fuzzer"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	runtimeserializer "k8s.io/apimachinery/pkg/runtime/serializer"
-	"k8s.io/utils/ptr"
 	utilconversion "sigs.k8s.io/cluster-api/util/conversion"
 	"sigs.k8s.io/randfill"
 
@@ -91,7 +91,6 @@ func KThreesControlPlaneFuzzFuncs(_ runtimeserializer.CodecFactory) []interface{
 // KThreesControlPlaneTemplateFuzzFuncs returns the fuzzer functions for KThreesControlPlaneTemplate conversion tests.
 func KThreesControlPlaneTemplateFuzzFuncs(_ runtimeserializer.CodecFactory) []interface{} {
 	return []interface{}{
-		hubKThreesControlPlaneMachineTemplate,
 		spokeKThreesControlPlaneTemplate,
 		spokeKThreesControlPlaneTemplateResource,
 		spokeKThreesControlPlaneTemplateResourceSpec,
@@ -115,17 +114,19 @@ func hubKThreesControlPlaneMachineTemplate(in *controlplanev1.KThreesControlPlan
 func hubKThreesControlPlaneStatus(in *controlplanev1.KThreesControlPlaneStatus, c randfill.Continue) {
 	c.FillNoCustom(in)
 
-	// Always create struct with at least one mandatory field.
-	if in.Deprecated == nil {
-		in.Deprecated = &controlplanev1.KThreesControlPlaneDeprecatedStatus{}
+	if in.Deprecated != nil && in.Deprecated.V1Beta1 != nil {
+		// An empty failureMessage is not valid in v1beta3.
+		if in.Deprecated.V1Beta1.FailureMessage != nil && *in.Deprecated.V1Beta1.FailureMessage == "" {
+			in.Deprecated.V1Beta1.FailureMessage = nil
+		}
+		// An empty v1beta1 struct can't be distinguished from nil after a round trip.
+		if reflect.DeepEqual(in.Deprecated.V1Beta1, &controlplanev1.KThreesControlPlaneV1Beta1DeprecatedStatus{}) {
+			in.Deprecated.V1Beta1 = nil
+		}
 	}
-	if in.Deprecated.V1Beta1 == nil {
-		in.Deprecated.V1Beta1 = &controlplanev1.KThreesControlPlaneV1Beta1DeprecatedStatus{}
-	}
-
-	// nil becomes &0 after hub => spoke => hub conversion.
-	if in.Replicas == nil {
-		in.Replicas = ptr.To(int32(0))
+	// An empty deprecated struct can't be distinguished from nil after a round trip.
+	if in.Deprecated != nil && in.Deprecated.V1Beta1 == nil {
+		in.Deprecated = nil
 	}
 }
 
@@ -168,6 +169,11 @@ func spokeKThreesControlPlaneStatus(in *KThreesControlPlaneStatus, c randfill.Co
 	if reflect.DeepEqual(in.V1Beta2, &KThreesControlPlaneV1Beta2Status{}) {
 		in.V1Beta2 = nil
 	}
+
+	// An empty failureMessage becomes nil after a round trip through v1beta3, where it is not valid.
+	if in.FailureMessage != nil && *in.FailureMessage == "" {
+		in.FailureMessage = nil
+	}
 }
 
 func spokeKThreesControlPlaneMachineTemplate(in *KThreesControlPlaneMachineTemplate, c randfill.Continue) {
@@ -190,19 +196,9 @@ func spokeRemediationStrategy(in *RemediationStrategy, c randfill.Continue) {
 func spokeKThreesControlPlaneTemplate(in *KThreesControlPlaneTemplate, c randfill.Continue) {
 	c.FillNoCustom(in)
 
-	// Ensure ref fields are always set to realistic values; the v1beta3 reference does not
-	// have a namespace (the namespace of the KThreesControlPlaneTemplate is used), uid, resourceVersion or fieldPath.
-	ref := &in.Spec.Template.Spec.MachineTemplate.InfrastructureRef
-	gvk := testGVKs[c.Int31n(4)]
-	ref.APIVersion = gvk.GroupVersion().String()
-	ref.Kind = gvk.Kind
-	ref.Namespace = in.Namespace
-	ref.UID = ""
-	ref.ResourceVersion = ""
-	ref.FieldPath = ""
-	if ref.Name == "" {
-		ref.Name = testInfraName
-	}
+	// infrastructureRef does not exist in the v1beta3 KThreesControlPlaneTemplate; the infrastructure machine template
+	// of a ClusterClass based control plane is defined in the ClusterClass.
+	in.Spec.Template.Spec.MachineTemplate.InfrastructureRef = corev1.ObjectReference{}
 }
 
 func spokeKThreesControlPlaneTemplateResource(in *KThreesControlPlaneTemplateResource, c randfill.Continue) {

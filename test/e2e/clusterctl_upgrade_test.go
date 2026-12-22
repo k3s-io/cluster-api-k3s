@@ -32,6 +32,9 @@ import (
 	"sigs.k8s.io/cluster-api/test/framework"
 	"sigs.k8s.io/cluster-api/util/patch"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	bootstrapv1 "github.com/k3s-io/cluster-api-k3s/bootstrap/api/v1beta3"
+	controlplanev1 "github.com/k3s-io/cluster-api-k3s/controlplane/api/v1beta3"
 )
 
 const (
@@ -48,11 +51,11 @@ var (
 	providerDockerPrefix  = "docker:v%s"
 )
 
-var _ = Describe("When testing clusterctl upgrades using ClusterClass (v0.2.0=>current) [ClusterClass]", func() {
-	// Upgrade from v0.2.0 to current (current version is built from src).
+var _ = Describe("When testing clusterctl upgrades using ClusterClass (v0.6.0=>current) [ClusterClass]", func() {
+	// Upgrade from v0.6.0 to current (current version is built from src).
 	var (
 		specName                = "clusterctl-upgrade"
-		version                 = "0.2.0"
+		version                 = "0.6.0"
 		k3sCapiUpgradedVersion  string
 		capiCoreVersion         string
 		capiCoreUpgradedVersion string
@@ -62,7 +65,7 @@ var _ = Describe("When testing clusterctl upgrades using ClusterClass (v0.2.0=>c
 		Expect(e2eConfig.Variables).To(HaveKey(CapiCoreVersion))
 		Expect(e2eConfig.Variables).To(HaveKey(CapiCoreCurrentVersion))
 
-		// Will upgrade k3s CAPI from v0.2.0 to k3sCapiUpgradedVersion.
+		// Will upgrade k3s CAPI from v0.6.0 to k3sCapiUpgradedVersion.
 		k3sCapiUpgradedVersion = e2eConfig.GetVariableOrEmpty(K3sCapiCurrentVersion)
 
 		// Will init CAPI core/CAPD with CapiCoreVersion, then upgrade to CapiCoreUpgradedVersion.
@@ -85,12 +88,14 @@ var _ = Describe("When testing clusterctl upgrades using ClusterClass (v0.2.0=>c
 			InitWithInfrastructureProviders: []string{fmt.Sprintf(providerDockerPrefix, capiCoreVersion)},
 			// InitWithKubernetesVersion is for the management cluster, WorkloadKubernetesVersion is for the workload cluster.
 			// Hardcoding the versions as later versions of k3s might not be compatible with the older versions of CAPI k3s.
-			InitWithKubernetesVersion:   "v1.30.0",
-			WorkloadKubernetesVersion:   "v1.30.2+k3s2",
-			MgmtFlavor:                  "topology",
-			WorkloadFlavor:              "topology",
+			InitWithKubernetesVersion: "v1.32.11",
+			WorkloadKubernetesVersion: "v1.30.2+k3s2",
+			MgmtFlavor:                "topology",
+			// The workload cluster is created with the previous k3s release, which only has the v1beta1 and
+			// v1beta2 APIs, so it needs the ClusterClass using the v1beta2 APIs.
+			WorkloadFlavor:              "topology-v1beta2",
 			UseKindForManagementCluster: true,
-			InitWithProvidersContract:   "v1beta1",
+			InitWithProvidersContract:   "v1beta2",
 			// Configuration for the provider upgrades.
 			Upgrades: []capi_e2e.ClusterctlUpgradeSpecInputUpgrade{
 				{
@@ -105,9 +110,13 @@ var _ = Describe("When testing clusterctl upgrades using ClusterClass (v0.2.0=>c
 			// After the k3s CAPI upgrade, will test the inplace mutable fields
 			// could be updated correctly. This is in complement to the
 			// inplace_rollout_test to include the k3s CAPI upgrade scenario.
-			// We are testing upgrading from v0.2.0 as we do not support SSA
-			// before v0.2.0.
+			// The upgrade starts from the latest release of the previous minor
+			// (SSA is supported starting with v0.2.0).
 			PostUpgrade: func(managementClusterProxy framework.ClusterProxy, clusterNamespace, clusterName string) {
+				// The management cluster proxy is created with a scheme that only has the CAPI types.
+				Expect(bootstrapv1.AddToScheme(managementClusterProxy.GetScheme())).To(Succeed())
+				Expect(controlplanev1.AddToScheme(managementClusterProxy.GetScheme())).To(Succeed())
+
 				clusterList := &clusterv1.ClusterList{}
 				mgmtClient := managementClusterProxy.GetClient()
 
@@ -131,6 +140,15 @@ var _ = Describe("When testing clusterctl upgrades using ClusterClass (v0.2.0=>c
 						})))
 					}
 				}, e2eConfig.GetIntervals(specName, "wait-control-plane")...).Should(Succeed())
+
+				// The KThreesControlPlane and KThreesConfigs were created by the previous release: check that the
+				// upgraded controllers report the status on the existing objects.
+				controlPlane := &controlplanev1.KThreesControlPlane{}
+				Expect(mgmtClient.Get(ctx, client.ObjectKey{Namespace: clusterNamespace, Name: cluster.Spec.ControlPlaneRef.Name}, controlPlane)).To(Succeed())
+				WaitForStatus(ctx, WaitForStatusInput{
+					Client:       mgmtClient,
+					ControlPlane: controlPlane,
+				}, e2eConfig.GetIntervals(specName, "wait-control-plane")...)
 
 				Byf("Modifying the control plane label and annotations of Cluster %s", cluster.Name)
 				topologyControlPlane := cluster.Spec.Topology.ControlPlane

@@ -14,6 +14,7 @@ limitations under the License.
 package controllers
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -106,14 +107,14 @@ func TestSetAvailableCondition(t *testing.T) {
 			expectedStatus: metav1.ConditionUnknown,
 		},
 		{
-			name:        "preserve the existing condition if the workload cluster can't be read",
+			name:        "unknown if the workload cluster can't be read, also if it was available before",
 			initialized: true,
 			existing: &metav1.Condition{
 				Type:   controlplanev1.KThreesControlPlaneAvailableCondition,
 				Status: metav1.ConditionTrue,
 				Reason: controlplanev1.KThreesControlPlaneAvailableReason,
 			},
-			expectedStatus: metav1.ConditionTrue,
+			expectedStatus: metav1.ConditionUnknown,
 		},
 	}
 	for _, tt := range tests {
@@ -237,4 +238,157 @@ func TestSetRollingOutCondition(t *testing.T) {
 	c := conditions.Get(kcp, controlplanev1.KThreesControlPlaneRollingOutCondition)
 	g.Expect(c.Status).To(Equal(metav1.ConditionTrue))
 	g.Expect(c.Message).To(Equal("Rolling out 1 not up-to-date replicas\n* Version v1.32.0+k3s1, v1.33.0+k3s1 required"))
+}
+
+func TestSetMachinesReadyCondition(t *testing.T) {
+	ready := metav1.Condition{Type: clusterv1.MachineReadyCondition, Status: metav1.ConditionTrue, Reason: "Ready"}
+	notReady := metav1.Condition{Type: clusterv1.MachineReadyCondition, Status: metav1.ConditionFalse, Reason: "NotReady"}
+
+	tests := []struct {
+		name           string
+		machines       collections.Machines
+		expectedStatus metav1.ConditionStatus
+		expectedReason string
+	}{
+		{
+			name:           "no machines",
+			machines:       collections.New(),
+			expectedStatus: metav1.ConditionTrue,
+			expectedReason: controlplanev1.KThreesControlPlaneMachinesReadyNoReplicasReason,
+		},
+		{
+			name:           "all machines ready",
+			machines:       collections.FromMachines(machineWithConditions("m1", ready), machineWithConditions("m2", ready)),
+			expectedStatus: metav1.ConditionTrue,
+			expectedReason: controlplanev1.KThreesControlPlaneMachinesReadyReason,
+		},
+		{
+			name:           "one machine not ready",
+			machines:       collections.FromMachines(machineWithConditions("m1", ready), machineWithConditions("m2", notReady)),
+			expectedStatus: metav1.ConditionFalse,
+			expectedReason: controlplanev1.KThreesControlPlaneMachinesNotReadyReason,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g := NewWithT(t)
+
+			kcp := &controlplanev1.KThreesControlPlane{}
+			setMachinesReadyCondition(context.Background(), kcp, tt.machines)
+
+			c := conditions.Get(kcp, controlplanev1.KThreesControlPlaneMachinesReadyCondition)
+			g.Expect(c).ToNot(BeNil())
+			g.Expect(c.Status).To(Equal(tt.expectedStatus))
+			g.Expect(c.Reason).To(Equal(tt.expectedReason))
+		})
+	}
+}
+
+func TestSetMachinesUpToDateCondition(t *testing.T) {
+	upToDate := metav1.Condition{Type: clusterv1.MachineUpToDateCondition, Status: metav1.ConditionTrue, Reason: "UpToDate"}
+	notUpToDate := metav1.Condition{Type: clusterv1.MachineUpToDateCondition, Status: metav1.ConditionFalse, Reason: "NotUpToDate"}
+
+	newMachine := machineWithConditions("new")
+	newMachine.CreationTimestamp = metav1.Time{Time: time.Now()}
+
+	tests := []struct {
+		name           string
+		machines       collections.Machines
+		expectedStatus metav1.ConditionStatus
+		expectedReason string
+	}{
+		{
+			name:           "a new machine without the UpToDate condition is ignored",
+			machines:       collections.FromMachines(newMachine),
+			expectedStatus: metav1.ConditionTrue,
+			expectedReason: controlplanev1.KThreesControlPlaneMachinesUpToDateNoReplicasReason,
+		},
+		{
+			name:           "all machines up-to-date",
+			machines:       collections.FromMachines(machineWithConditions("m1", upToDate), machineWithConditions("m2", upToDate)),
+			expectedStatus: metav1.ConditionTrue,
+			expectedReason: controlplanev1.KThreesControlPlaneMachinesUpToDateReason,
+		},
+		{
+			name:           "one machine not up-to-date",
+			machines:       collections.FromMachines(machineWithConditions("m1", upToDate), machineWithConditions("m2", notUpToDate)),
+			expectedStatus: metav1.ConditionFalse,
+			expectedReason: controlplanev1.KThreesControlPlaneMachinesNotUpToDateReason,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g := NewWithT(t)
+
+			kcp := &controlplanev1.KThreesControlPlane{}
+			setMachinesUpToDateCondition(context.Background(), kcp, tt.machines)
+
+			c := conditions.Get(kcp, controlplanev1.KThreesControlPlaneMachinesUpToDateCondition)
+			g.Expect(c).ToNot(BeNil())
+			g.Expect(c.Status).To(Equal(tt.expectedStatus))
+			g.Expect(c.Reason).To(Equal(tt.expectedReason))
+		})
+	}
+}
+
+func TestSetRemediatingCondition(t *testing.T) {
+	g := NewWithT(t)
+
+	kcp := &controlplanev1.KThreesControlPlane{}
+	unhealthy := machineWithConditions("m1")
+	setRemediatingCondition(context.Background(), kcp, collections.New(), collections.FromMachines(unhealthy))
+	c := conditions.Get(kcp, controlplanev1.KThreesControlPlaneRemediatingCondition)
+	g.Expect(c.Status).To(Equal(metav1.ConditionFalse))
+	g.Expect(c.Reason).To(Equal(controlplanev1.KThreesControlPlaneNotRemediatingReason))
+	g.Expect(c.Message).To(Equal("Machine m1 is not healthy (not to be remediated by KThreesControlPlane)"))
+
+	toBeRemediated := machineWithConditions("m2",
+		metav1.Condition{Type: clusterv1.MachineOwnerRemediatedCondition, Status: metav1.ConditionFalse, Reason: "WaitingForRemediation", Message: "Waiting for remediation"},
+	)
+	setRemediatingCondition(context.Background(), kcp, collections.FromMachines(toBeRemediated), collections.FromMachines(toBeRemediated))
+	c = conditions.Get(kcp, controlplanev1.KThreesControlPlaneRemediatingCondition)
+	g.Expect(c.Status).To(Equal(metav1.ConditionTrue))
+	g.Expect(c.Reason).To(Equal(controlplanev1.KThreesControlPlaneRemediatingReason))
+}
+
+func TestSetDeletingCondition(t *testing.T) {
+	g := NewWithT(t)
+
+	kcp := &controlplanev1.KThreesControlPlane{}
+	setDeletingCondition(kcp)
+	g.Expect(conditions.IsFalse(kcp, controlplanev1.KThreesControlPlaneDeletingCondition)).To(BeTrue())
+
+	// While deleting, the condition set by reconcileDelete is kept.
+	kcp.DeletionTimestamp = &metav1.Time{Time: time.Now()}
+	conditions.Set(kcp, metav1.Condition{
+		Type:   controlplanev1.KThreesControlPlaneDeletingCondition,
+		Status: metav1.ConditionTrue,
+		Reason: controlplanev1.KThreesControlPlaneDeletingWaitingForWorkersDeletionReason,
+	})
+	setDeletingCondition(kcp)
+	g.Expect(conditions.IsTrue(kcp, controlplanev1.KThreesControlPlaneDeletingCondition)).To(BeTrue())
+}
+
+func TestAggregateMachinesMessages(t *testing.T) {
+	g := NewWithT(t)
+
+	names := []string{"m5", "m3", "m1", "m4", "m2"}
+	unhealthy := collections.New()
+	stale := collections.New()
+	for _, name := range names {
+		unhealthy.Insert(machineWithConditions(name))
+
+		m := machineWithConditions(name)
+		m.DeletionTimestamp = &metav1.Time{Time: time.Now().Add(-20 * time.Minute)}
+		stale.Insert(m)
+	}
+	recentlyDeleted := machineWithConditions("m0")
+	recentlyDeleted.DeletionTimestamp = &metav1.Time{Time: time.Now()}
+	stale.Insert(recentlyDeleted)
+
+	// The names are sorted, so the message doesn't change between reconciles, and only the first 3 are listed.
+	g.Expect(aggregateUnhealthyMachines(unhealthy)).To(Equal("Machines m1, m2, m3, ... are not healthy (not to be remediated by KThreesControlPlane)"))
+	g.Expect(aggregateStaleMachines(stale)).To(Equal("Machines m1, m2, m3, ... are in deletion since more than 15m"))
+	g.Expect(aggregateUnhealthyMachines(collections.New())).To(BeEmpty())
+	g.Expect(aggregateStaleMachines(collections.FromMachines(recentlyDeleted))).To(BeEmpty())
 }
