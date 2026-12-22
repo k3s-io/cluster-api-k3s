@@ -49,7 +49,7 @@ type KThreesControlPlaneTemplateResourceSpec struct {
 	// machineTemplate contains information about how machines
 	// should be shaped when creating or updating a control plane.
 	// +optional
-	MachineTemplate KThreesControlPlaneMachineTemplate `json:"machineTemplate,omitempty,omitzero"`
+	MachineTemplate KThreesControlPlaneTemplateMachineTemplate `json:"machineTemplate,omitempty,omitzero"`
 
 	// kthreesConfigSpec is a KThreesConfigSpec
 	// to use for initializing and joining machines to the control plane.
@@ -65,8 +65,49 @@ type KThreesControlPlaneTemplateResourceSpec struct {
 	RemediationStrategy *RemediationStrategy `json:"remediationStrategy,omitempty"`
 }
 
+// KThreesControlPlaneTemplateMachineTemplate defines the template for Machines
+// in a KThreesControlPlaneTemplate object.
+// NOTE: KThreesControlPlaneTemplateMachineTemplate is similar to KThreesControlPlaneMachineTemplate but
+// omits the infrastructureRef field, because it is set by the Cluster topology reconciler from the ClusterClass.
+type KThreesControlPlaneTemplateMachineTemplate struct {
+	// metadata is the standard object's metadata.
+	// More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#metadata
+	// +optional
+	ObjectMeta clusterv1.ObjectMeta `json:"metadata,omitempty,omitzero"`
+
+	// spec defines the spec for Machines
+	// in a KThreesControlPlane object.
+	// +optional
+	Spec KThreesControlPlaneTemplateMachineTemplateSpec `json:"spec,omitempty,omitzero"`
+}
+
+// KThreesControlPlaneTemplateMachineTemplateSpec defines the spec for Machines
+// in a KThreesControlPlane object.
+// +kubebuilder:validation:MinProperties=1
+type KThreesControlPlaneTemplateMachineTemplateSpec struct {
+	// deletion contains configuration options for Machine deletion.
+	// +optional
+	Deletion KThreesControlPlaneMachineTemplateDeletionSpec `json:"deletion,omitempty,omitzero"`
+
+	// taints are the node taints that Cluster API will manage.
+	// This list is not necessarily complete: other Kubernetes components may add or remove other taints from nodes,
+	// e.g. the node controller might add the node.kubernetes.io/not-ready taint.
+	// Only those taints defined in this list will be added or removed by core Cluster API controllers.
+	//
+	// There can be at most 64 taints.
+	// A pod would have to tolerate all existing taints to run on the corresponding node.
+	//
+	// NOTE: This list is implemented as a "map" type, meaning that individual elements can be managed by different owners.
+	// +optional
+	// +listType=map
+	// +listMapKey=key
+	// +listMapKey=effect
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=64
+	Taints []clusterv1.MachineTaint `json:"taints,omitempty"`
+}
+
 // +kubebuilder:object:root=true
-// +kubebuilder:subresource:status
 
 // KThreesControlPlaneTemplate is the Schema for the kthreescontrolplanetemplate API.
 type KThreesControlPlaneTemplate struct {

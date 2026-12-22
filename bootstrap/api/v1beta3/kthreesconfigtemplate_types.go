@@ -18,6 +18,7 @@ package v1beta3
 
 import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 )
 
 // KThreesConfigTemplateSpec defines the desired state of KThreesConfigTemplate.
@@ -29,6 +30,11 @@ type KThreesConfigTemplateSpec struct {
 
 // KThreesConfigTemplateResource defines the Template structure.
 type KThreesConfigTemplateResource struct {
+	// metadata is the standard object's metadata.
+	// More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#metadata
+	// +optional
+	ObjectMeta clusterv1.ObjectMeta `json:"metadata,omitempty,omitzero"`
+
 	Spec KThreesConfigSpec `json:"spec,omitempty"`
 }
 
