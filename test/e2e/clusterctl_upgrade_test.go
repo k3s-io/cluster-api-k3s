@@ -27,14 +27,14 @@ import (
 	. "github.com/onsi/gomega/gstruct"
 
 	"k8s.io/utils/ptr"
-	clusterv1beta1 "sigs.k8s.io/cluster-api/api/core/v1beta1"
+	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	capi_e2e "sigs.k8s.io/cluster-api/test/e2e"
 	"sigs.k8s.io/cluster-api/test/framework"
 	"sigs.k8s.io/cluster-api/util/patch"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	bootstrapv1 "github.com/k3s-io/cluster-api-k3s/bootstrap/api/v1beta2"
-	controlplanev1 "github.com/k3s-io/cluster-api-k3s/controlplane/api/v1beta2"
+	bootstrapv1 "github.com/k3s-io/cluster-api-k3s/bootstrap/api/v1beta3"
+	controlplanev1 "github.com/k3s-io/cluster-api-k3s/controlplane/api/v1beta3"
 )
 
 const (
@@ -51,11 +51,11 @@ var (
 	providerDockerPrefix  = "docker:v%s"
 )
 
-var _ = Describe("When testing clusterctl upgrades using ClusterClass (v0.5.1=>current) [ClusterClass]", func() {
-	// Upgrade from v0.5.1 to current (current version is built from src).
+var _ = Describe("When testing clusterctl upgrades using ClusterClass (v0.6.0=>current) [ClusterClass]", func() {
+	// Upgrade from v0.6.0 to current (current version is built from src).
 	var (
 		specName                = "clusterctl-upgrade"
-		version                 = "0.5.1"
+		version                 = "0.6.0"
 		k3sCapiUpgradedVersion  string
 		capiCoreVersion         string
 		capiCoreUpgradedVersion string
@@ -65,7 +65,7 @@ var _ = Describe("When testing clusterctl upgrades using ClusterClass (v0.5.1=>c
 		Expect(e2eConfig.Variables).To(HaveKey(CapiCoreVersion))
 		Expect(e2eConfig.Variables).To(HaveKey(CapiCoreCurrentVersion))
 
-		// Will upgrade k3s CAPI from v0.5.1 to k3sCapiUpgradedVersion.
+		// Will upgrade k3s CAPI from v0.6.0 to k3sCapiUpgradedVersion.
 		k3sCapiUpgradedVersion = e2eConfig.GetVariableOrEmpty(K3sCapiCurrentVersion)
 
 		// Will init CAPI core/CAPD with CapiCoreVersion, then upgrade to CapiCoreUpgradedVersion.
@@ -88,10 +88,12 @@ var _ = Describe("When testing clusterctl upgrades using ClusterClass (v0.5.1=>c
 			InitWithInfrastructureProviders: []string{fmt.Sprintf(providerDockerPrefix, capiCoreVersion)},
 			// InitWithKubernetesVersion is for the management cluster, WorkloadKubernetesVersion is for the workload cluster.
 			// Hardcoding the versions as later versions of k3s might not be compatible with the older versions of CAPI k3s.
-			InitWithKubernetesVersion:   "v1.32.11",
-			WorkloadKubernetesVersion:   "v1.30.2+k3s2",
-			MgmtFlavor:                  "topology",
-			WorkloadFlavor:              "topology",
+			InitWithKubernetesVersion: "v1.32.11",
+			WorkloadKubernetesVersion: "v1.30.2+k3s2",
+			MgmtFlavor:                "topology",
+			// The workload cluster is created with the previous k3s release, which only has the v1beta1 and
+			// v1beta2 APIs, so it needs the ClusterClass using the v1beta2 APIs.
+			WorkloadFlavor:              "topology-v1beta2",
 			UseKindForManagementCluster: true,
 			InitWithProvidersContract:   "v1beta2",
 			// Configuration for the provider upgrades.
@@ -115,7 +117,7 @@ var _ = Describe("When testing clusterctl upgrades using ClusterClass (v0.5.1=>c
 				Expect(bootstrapv1.AddToScheme(managementClusterProxy.GetScheme())).To(Succeed())
 				Expect(controlplanev1.AddToScheme(managementClusterProxy.GetScheme())).To(Succeed())
 
-				clusterList := &clusterv1beta1.ClusterList{}
+				clusterList := &clusterv1.ClusterList{}
 				mgmtClient := managementClusterProxy.GetClient()
 
 				if err := mgmtClient.List(ctx, clusterList, client.InNamespace(clusterNamespace)); err != nil {
@@ -127,10 +129,10 @@ var _ = Describe("When testing clusterctl upgrades using ClusterClass (v0.5.1=>c
 
 				Byf("Waiting the new controller to reconcile at least once, to set the managed fields with k3s kcpManagerName for all control plane machines.")
 				Eventually(func(g Gomega) {
-					controlPlaneMachineList := &clusterv1beta1.MachineList{}
+					controlPlaneMachineList := &clusterv1.MachineList{}
 					g.Expect(mgmtClient.List(ctx, controlPlaneMachineList, client.InNamespace(clusterNamespace), client.MatchingLabels{
-						clusterv1beta1.MachineControlPlaneLabel: "",
-						clusterv1beta1.ClusterNameLabel:         cluster.Name,
+						clusterv1.MachineControlPlaneLabel: "",
+						clusterv1.ClusterNameLabel:         cluster.Name,
 					})).To(Succeed())
 					for _, m := range controlPlaneMachineList.Items {
 						g.Expect(m.ObjectMeta.ManagedFields).To(ContainElement(MatchFields(IgnoreExtras, Fields{
@@ -139,11 +141,11 @@ var _ = Describe("When testing clusterctl upgrades using ClusterClass (v0.5.1=>c
 					}
 				}, e2eConfig.GetIntervals(specName, "wait-control-plane")...).Should(Succeed())
 
-				// The KThreesControlPlane and KThreesConfigs were created by the previous release, which doesn't set
-				// status.v1beta2: check that the upgraded controllers populate it on the existing objects.
+				// The KThreesControlPlane and KThreesConfigs were created by the previous release: check that the
+				// upgraded controllers report the status on the existing objects.
 				controlPlane := &controlplanev1.KThreesControlPlane{}
 				Expect(mgmtClient.Get(ctx, client.ObjectKey{Namespace: clusterNamespace, Name: cluster.Spec.ControlPlaneRef.Name}, controlPlane)).To(Succeed())
-				WaitForV1Beta2Status(ctx, WaitForV1Beta2StatusInput{
+				WaitForStatus(ctx, WaitForStatusInput{
 					Client:       mgmtClient,
 					ControlPlane: controlPlane,
 				}, e2eConfig.GetIntervals(specName, "wait-control-plane")...)
@@ -164,10 +166,10 @@ var _ = Describe("When testing clusterctl upgrades using ClusterClass (v0.5.1=>c
 
 				Byf("Waiting for labels and annotations of all controlplane machines to be updated.")
 				Eventually(func(g Gomega) {
-					controlPlaneMachineList := &clusterv1beta1.MachineList{}
+					controlPlaneMachineList := &clusterv1.MachineList{}
 					g.Expect(mgmtClient.List(ctx, controlPlaneMachineList, client.InNamespace(clusterNamespace), client.MatchingLabels{
-						clusterv1beta1.MachineControlPlaneLabel: "",
-						clusterv1beta1.ClusterNameLabel:         cluster.Name,
+						clusterv1.MachineControlPlaneLabel: "",
+						clusterv1.ClusterNameLabel:         cluster.Name,
 					})).To(Succeed())
 					for _, m := range controlPlaneMachineList.Items {
 						g.Expect(m.ObjectMeta.Labels).NotTo(HaveKey(e2eOldLabelName))

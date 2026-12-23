@@ -108,6 +108,7 @@ type KThreesControlPlaneTemplateMachineTemplateSpec struct {
 }
 
 // +kubebuilder:object:root=true
+// +kubebuilder:storageversion
 
 // KThreesControlPlaneTemplate is the Schema for the kthreescontrolplanetemplate API.
 type KThreesControlPlaneTemplate struct {

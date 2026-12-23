@@ -62,7 +62,9 @@ providers:
       - sourcePath: "../data/infrastructure-docker/cluster-template-md-remediation.yaml"
       - sourcePath: "../data/infrastructure-docker/cluster-template-v1beta1.yaml"
       - sourcePath: "../data/infrastructure-docker/cluster-template-topology.yaml"
+      - sourcePath: "../data/infrastructure-docker/cluster-template-topology-v1beta2.yaml"
       - sourcePath: "../data/infrastructure-docker/clusterclass-k3s.yaml"
+      - sourcePath: "../data/infrastructure-docker/clusterclass-k3s-v1beta2.yaml"
 
   - name: k3s
     type: BootstrapProvider
@@ -70,12 +72,12 @@ providers:
       # Older release is added for k3s provider upgrading test (clusterctl_upgrade_test),
       # all other tests will use the k3s build from source
       # to init the management cluster.
-      - name: "v0.5.1"
-        value: "https://github.com/k3s-io/cluster-api-k3s/releases/download/v0.5.1/bootstrap-components.yaml"
+      - name: "v0.6.0"
+        value: "https://github.com/k3s-io/cluster-api-k3s/releases/download/v0.6.0/bootstrap-components.yaml"
         type: "url"
         contract: v1beta1
         files:
-          - sourcePath: "../data/shared/k3s/v0.5/metadata.yaml"
+          - sourcePath: "../data/shared/k3s/v0.6/metadata.yaml"
             targetName: "metadata.yaml"
       # By default, will only use the latest version defined in
       # ${ProjectRoot}/metadata.yaml (this one) to init the management cluster
@@ -83,19 +85,19 @@ providers:
       # is modified
       - name: v9.9.99 # next; use manifest from source files
         value: "../../../bootstrap/config/default"
-        contract: v1beta1
+        contract: v1beta2
         files:
           - sourcePath: "../data/shared/k3s/v1alpha1_provider/metadata.yaml"
             targetName: "metadata.yaml"
   - name: k3s
     type: ControlPlaneProvider
     versions:
-      - name: "v0.5.1"
-        value: "https://github.com/k3s-io/cluster-api-k3s/releases/download/v0.5.1/control-plane-components.yaml"
+      - name: "v0.6.0"
+        value: "https://github.com/k3s-io/cluster-api-k3s/releases/download/v0.6.0/control-plane-components.yaml"
         type: "url"
         contract: v1beta1
         files:
-          - sourcePath: "../data/shared/k3s/v0.5/metadata.yaml"
+          - sourcePath: "../data/shared/k3s/v0.6/metadata.yaml"
             targetName: "metadata.yaml"
       - name: v9.9.99 # next; use manifest from source files
         value: "../../../controlplane/config/default"

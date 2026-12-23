@@ -18,13 +18,12 @@ import (
 	"time"
 
 	. "github.com/onsi/gomega"
-	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 
-	bootstrapv1 "github.com/k3s-io/cluster-api-k3s/bootstrap/api/v1beta2"
-	controlplanev1 "github.com/k3s-io/cluster-api-k3s/controlplane/api/v1beta2"
+	bootstrapv1 "github.com/k3s-io/cluster-api-k3s/bootstrap/api/v1beta3"
+	controlplanev1 "github.com/k3s-io/cluster-api-k3s/controlplane/api/v1beta3"
 )
 
 func TestMachineNotUpToDateReasons(t *testing.T) {
@@ -33,10 +32,12 @@ func TestMachineNotUpToDateReasons(t *testing.T) {
 		Spec: controlplanev1.KThreesControlPlaneSpec{
 			Version: "v1.33.1+k3s1",
 			MachineTemplate: controlplanev1.KThreesControlPlaneMachineTemplate{
-				InfrastructureRef: corev1.ObjectReference{
-					APIVersion: "infrastructure.cluster.x-k8s.io/v1beta2",
-					Kind:       "DockerMachineTemplate",
-					Name:       "infra",
+				Spec: controlplanev1.KThreesControlPlaneMachineTemplateSpec{
+					InfrastructureRef: clusterv1.ContractVersionedObjectReference{
+						APIGroup: "infrastructure.cluster.x-k8s.io",
+						Kind:     "DockerMachineTemplate",
+						Name:     "infra",
+					},
 				},
 			},
 		},
@@ -79,11 +80,11 @@ func TestMachineNotUpToDateReasons(t *testing.T) {
 		cp.KthreesConfigs = map[string]*bootstrapv1.KThreesConfig{"up-to-date": {Spec: *changed}}
 		g.Expect(cp.MachineNotUpToDateReasons(upToDate)).To(ConsistOf("KThreesConfig is not up-to-date"))
 	})
-	t.Run("machine created before rolloutAfter expired", func(t *testing.T) {
+	t.Run("machine created before rollout.after expired", func(t *testing.T) {
 		g := NewWithT(t)
 		cp := *controlPlane
 		cp.KCP = kcp.DeepCopy()
-		cp.KCP.Spec.RolloutAfter = &metav1.Time{Time: now.Add(-time.Minute)}
-		g.Expect(cp.MachineNotUpToDateReasons(upToDate)).To(ConsistOf("KThreesControlPlane spec.rolloutAfter expired"))
+		cp.KCP.Spec.Rollout.After = metav1.Time{Time: now.Add(-time.Minute)}
+		g.Expect(cp.MachineNotUpToDateReasons(upToDate)).To(ConsistOf("KThreesControlPlane spec.rollout.after expired"))
 	})
 }

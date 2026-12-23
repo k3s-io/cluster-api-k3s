@@ -57,8 +57,8 @@ type KThreesControlPlaneTemplateResourceSpec struct {
 }
 
 // +kubebuilder:object:root=true
+// +kubebuilder:deprecatedversion:warning="controlplane.cluster.x-k8s.io/v1beta2 KThreesControlPlaneTemplate is deprecated; use controlplane.cluster.x-k8s.io/v1beta3 KThreesControlPlaneTemplate"
 // +kubebuilder:subresource:status
-// +kubebuilder:storageversion
 
 // KThreesControlPlaneTemplate is the Schema for the kthreescontrolplanetemplate API.
 type KThreesControlPlaneTemplate struct {

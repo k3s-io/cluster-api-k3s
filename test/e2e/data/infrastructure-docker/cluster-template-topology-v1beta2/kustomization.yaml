@@ -1,0 +1,9 @@
+resources:
+- ../bases/cluster-with-topology.yaml
+patches:
+- target:
+    kind: Cluster
+  patch: |-
+    - op: replace
+      path: /spec/topology/class
+      value: k3s-v1beta2
