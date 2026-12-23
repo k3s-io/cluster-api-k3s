@@ -151,7 +151,7 @@ linters:
       - linters:
           - staticcheck
         path: .*\.go$
-        text: 'SA1019: .*ConditionType is deprecated: This type is deprecated and is going to be removed when support for v1beta1 will be dropped.'
+        text: 'SA1019: .*(ConditionType|Conditions) is deprecated: This type is deprecated and is going to be removed when support for v1beta1 will be dropped.'
       - linters:
           - staticcheck
         path: .*\.go$
