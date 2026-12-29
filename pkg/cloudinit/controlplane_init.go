@@ -23,11 +23,12 @@ import (
 )
 
 const (
+	// A joining server's first start fails if the server it joins is unreachable. systemd restarts it, so wait for that.
 	controlPlaneCloudInit = `{{.Header}}
 {{template "files" .WriteFiles}}
 runcmd:
 {{- template "commands" .PreK3sCommands }}
-  - {{ if .AirGapped }} INSTALL_K3S_SKIP_DOWNLOAD=true INSTALL_K3S_EXEC='server' sh {{ .AirGappedInstallScriptPath }} {{ else }} curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=%s sh -s - server {{ end }} && {{ .SentinelFileCommand }}
+  - {{ if .AirGapped }} INSTALL_K3S_SKIP_DOWNLOAD=true INSTALL_K3S_EXEC='server' sh {{ .AirGappedInstallScriptPath }} {{ else }} curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=%s sh -s - server {{ end }} || timeout 180 sh -c 'until systemctl is-active --quiet k3s; do sleep 1; done' && {{ .SentinelFileCommand }}
 {{- template "commands" .PostK3sCommands }}
 `
 )
